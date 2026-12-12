@@ -9,18 +9,19 @@ env:
   THEOS_COMMIT: 8167f59de02fd32cf45b16bfcb1330dfa5c9974c
   SDKS_COMMIT: 0222fd5413cf4b9af096f37b4621afa2688572f7
   SDK_NAME: iPhoneOS16.5.sdk
-  XCODE_APP: /Applications/Xcode_15.4.app
+  XCODE_APP: /Applications/Xcode_16.4.app
 
 jobs:
   build:
-    runs-on: macos-14
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
 
       - name: Chon Xcode
         run: |
-          sudo xcode-select -s "$XCODE_APP"
+          if [ -d "$XCODE_APP" ]; then sudo xcode-select -s "$XCODE_APP"; else echo "Khong co $XCODE_APP, dung Xcode mac dinh"; fi
           xcodebuild -version
+          echo "Commit dang build: $GITHUB_SHA"
 
       - name: Cai Theos (phien ban co dinh)
         run: |

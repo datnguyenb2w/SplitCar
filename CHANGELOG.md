@@ -50,3 +50,6 @@ Quy ước: mỗi lần sửa ghi rõ **ai sửa** (Claude / ChatGPT / anh), **s
 - File log: `/var/mobile/Library/Logs/SplitCar/probe-*.log` (nếu không ghi được: `/var/tmp/SplitCar/`).
 - Hướng đi dựa trên mô tả công khai của dự án CarDuo (README); không dùng code của CarDuo, SidePlay2 hay CarBridge.
 - Chưa thử trên máy thật.
+
+### Sửa CI (Claude, 2026-12-12)
+- GitHub Actions: đổi runner `macos-14` sang `macos-15` (GitHub đã ngừng hỗ trợ macos-14 từ 2/11/2026, job bị huỷ ngay), Xcode 16.4. Giữ nguyên commit Theos và SDK. Do ChatGPT phát hiện.
