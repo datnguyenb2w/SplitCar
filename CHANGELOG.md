@@ -53,3 +53,10 @@ Quy ước: mỗi lần sửa ghi rõ **ai sửa** (Claude / ChatGPT / anh), **s
 
 ### Sửa CI (Claude, 2026-12-12)
 - GitHub Actions: đổi runner `macos-14` sang `macos-15` (GitHub đã ngừng hỗ trợ macos-14 từ 2/11/2026, job bị huỷ ngay), Xcode 16.4. Giữ nguyên commit Theos và SDK. Do ChatGPT phát hiện.
+
+## 0.3.0~probe2 (Claude, 2026-12-12): Probe thụ động + CI, theo review của Bơ (ChatGPT)
+- **SC-009** (đồng ý): bỏ hẳn 3 hook quan sát. Probe giờ chỉ đọc metadata Objective-C runtime, không hook, không gọi hàm nào của DashBoard. Binary không còn liên kết CydiaSubstrate. Mọi thao tác ghi log nằm trong `@try`: lỗi ghi (hết dung lượng, mất quyền) chỉ tắt log. Không ghi URL.
+- **SC-010** (đồng ý một phần): không còn hook nên không còn phải kiểm tra ABI.
+- **SC-013** (đồng ý): dump đầy đủ chỉ 1 lần cho mỗi phiên bản iOS (file mốc `.dumped-<probe>-<build>-<process>`); những lần cắm xe sau chỉ ghi vài dòng. Giữ tối đa 3 file log, mỗi file tối đa 8 MB. Muốn dump lại: xoá file `.dumped-*`.
+- **SC-014** (đồng ý): GitHub Actions tách 2 job độc lập (goi chính lỗi không chặn Probe), mỗi gói một artifact riêng tên `<goi>-<version>-<commit>`, kèm file `.sha256`; log build in `dpkg-deb -I` / `-c`.
+- Chưa thử trên máy thật.

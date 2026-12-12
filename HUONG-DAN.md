@@ -53,3 +53,8 @@ CarBridge, CarPlayEnable, SidePlay cũng đưa app lên CarPlay và can thiệp 
 
 ## Đọc log
 Tìm các dòng `[SplitCar]`: `Hook ...` / `BO QUA hook ...` (hook nào chạy được trên iOS của anh), `[window] ...`, `[slot] ...` (tạo, cập nhật, giải phóng từng app).
+
+## Gói thăm dò SplitCar Probe (cho cách B)
+- Gói riêng `vn.splitcar.probe`, chỉ chạy trong process CarPlay. Từ probe2: **thụ động hoàn toàn** (không hook), chỉ đọc thông tin class/hàm và ghi log.
+- Log: `/var/mobile/Library/Logs/SplitCar/probe-*.log` (dự phòng `/var/tmp/SplitCar/`). Tối đa 3 file × 8 MB.
+- Lần cắm xe đầu tiên sau khi cài sẽ dump đầy đủ; những lần sau chỉ ghi gọn. Muốn dump lại: xoá file `.dumped-*` trong cùng thư mục.

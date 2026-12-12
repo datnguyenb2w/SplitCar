@@ -11,21 +11,38 @@ env:
   SDK_NAME: iPhoneOS16.5.sdk
   XCODE_APP: /Applications/Xcode_16.4.app
 
+# SC-014: hai job doc lap (goi chinh loi khong chan Probe), moi goi mot artifact rieng
 jobs:
   build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - package: splitcar
+            dir: .
+          - package: probe
+            dir: probe
+    name: build-${{ matrix.package }}
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
 
+      - name: Kiem tra thu muc goi
+        id: check
+        run: |
+          if [ -f "${{ matrix.dir }}/control" ]; then echo "ok=1" >> "$GITHUB_OUTPUT"; else echo "Nhanh nay khong co goi ${{ matrix.package }}"; echo "ok=0" >> "$GITHUB_OUTPUT"; fi
+
       - name: Chon Xcode
+        if: steps.check.outputs.ok == '1'
         run: |
           if [ -d "$XCODE_APP" ]; then sudo xcode-select -s "$XCODE_APP"; else echo "Khong co $XCODE_APP, dung Xcode mac dinh"; fi
           xcodebuild -version
           echo "Commit dang build: $GITHUB_SHA"
 
       - name: Cai Theos (phien ban co dinh)
+        if: steps.check.outputs.ok == '1'
         run: |
-          brew install ldid make xz
+          brew install ldid make xz dpkg
           git clone --recursive https://github.com/theos/theos.git "$HOME/theos"
           git -C "$HOME/theos" checkout "$THEOS_COMMIT"
           git -C "$HOME/theos" submodule update --init --recursive
@@ -35,18 +52,30 @@ jobs:
           cp -R "/tmp/sdks/$SDK_NAME" "$HOME/theos/sdks/"
 
       - name: Build .deb (rootless)
+        if: steps.check.outputs.ok == '1'
+        working-directory: ${{ matrix.dir }}
         run: |
           export THEOS="$HOME/theos"
           gmake package FINALPACKAGE=1
 
-      - name: Build SplitCar Probe
+      - name: Thong tin goi + SHA-256
+        if: steps.check.outputs.ok == '1'
+        id: info
+        working-directory: ${{ matrix.dir }}
         run: |
-          export THEOS="$HOME/theos"
-          cd probe && gmake package FINALPACKAGE=1
+          DEB=$(ls packages/*.deb | head -1)
+          echo "=== $DEB ==="
+          dpkg-deb -I "$DEB"
+          echo "=== Noi dung ==="
+          dpkg-deb -c "$DEB"
+          shasum -a 256 "$DEB" | tee "$DEB.sha256"
+          VER=$(dpkg-deb -f "$DEB" Version | tr '~:' '--')
+          echo "name=${{ matrix.package }}-${VER}-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
 
       - uses: actions/upload-artifact@v4
+        if: steps.check.outputs.ok == '1'
         with:
-          name: SplitCar-deb
+          name: ${{ steps.info.outputs.name }}
           path: |
-            packages/*.deb
-            probe/packages/*.deb
+            ${{ matrix.dir }}/packages/*.deb
+            ${{ matrix.dir }}/packages/*.sha256
