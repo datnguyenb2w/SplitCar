@@ -42,3 +42,11 @@ Quy ước: mỗi lần sửa ghi rõ **ai sửa** (Claude / ChatGPT / anh), **s
 - Thêm log chi tiết `[window]` / `[slot]`: tạo, khởi động, layout, cập nhật scene, giải phóng.
 - Cảnh báo trên màn hình xe nếu phát hiện CarBridge / CarPlayEnable / SidePlay đang cài.
 - Không thêm tính năng giao diện mới. Chưa thử trên máy thật.
+
+## 0.3.0~probe1 (Claude, 2026-12-12): gói thăm dò cho cách B
+- Gói riêng `vn.splitcar.probe` (thư mục `probe/`), nạp vào process CarPlay và CarPlayTemplateUIHost. **Chỉ ghi log, không thay đổi giao diện.**
+- Ghi danh sách thư viện đã nạp (kể cả CarBridge, nếu có), toàn bộ class/method/type encoding của DashBoard.framework và file chạy chính, và các method có từ khoá split/layout/sceneFrame/present/launch/background...
+- Quan sát (gọi hàm gốc ngay, không đổi kết quả, chỉ hook khi encoding khớp): `-[DBDashboard handleEvent:]`, `sceneFrameForAppInfo:proxyAppInfo:`, `_launchAppWithInfo:forURL:`.
+- File log: `/var/mobile/Library/Logs/SplitCar/probe-*.log` (nếu không ghi được: `/var/tmp/SplitCar/`).
+- Hướng đi dựa trên mô tả công khai của dự án CarDuo (README); không dùng code của CarDuo, SidePlay2 hay CarBridge.
+- Chưa thử trên máy thật.

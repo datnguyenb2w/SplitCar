@@ -38,7 +38,14 @@ jobs:
           export THEOS="$HOME/theos"
           gmake package FINALPACKAGE=1
 
+      - name: Build SplitCar Probe
+        run: |
+          export THEOS="$HOME/theos"
+          cd probe && gmake package FINALPACKAGE=1
+
       - uses: actions/upload-artifact@v4
         with:
           name: SplitCar-deb
-          path: packages/*.deb
+          path: |
+            packages/*.deb
+            probe/packages/*.deb
