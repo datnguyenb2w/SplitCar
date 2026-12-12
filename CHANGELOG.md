@@ -29,3 +29,16 @@ Quy ước: mỗi lần sửa ghi rõ **ai sửa** (Claude / ChatGPT / anh), **s
 - Chế độ an toàn tự động: nếu SpringBoard khởi động 3 lần liên tiếp mà không chạy ổn được 60 giây, tweak tự đặt `safeMode = YES` và chỉ giữ hook phát hiện CarPlay. Muốn bật lại: sửa `safeMode` thành NO rồi respring. Lưu ý: tự respring 3 lần liền trong vòng 1 phút cũng sẽ kích hoạt chế độ này.
 - Build lại Apps.xm và nạp vào UIKit (hook này chỉ hoạt động khi SpringBoard gửi lệnh xoay; bình thường chỉ gọi lại hàm gốc).
 - Log khi khởi động ghi rõ hook nào đang bật: tìm `[SplitCar] Nap vao SpringBoard`.
+
+## 0.2.3 (Claude, 2026-12-12): Stability & Recovery, sửa theo review của ChatGPT
+- **SC-001** (đồng ý): hook FBScene không còn `return` sớm. Khi iOS định đưa app đang chạy trên xe xuống nền, tweak sửa settings thành "tiền cảnh" rồi vẫn gọi hàm gốc kèm completion.
+- **SC-002** (đồng ý): chế độ an toàn giờ tắt SplitCar hoàn toàn (không hook, không tạo cửa sổ trên xe).
+- **SC-003** (đồng ý một phần): trước mỗi hook kiểm tra class, method và số tham số; thiếu thì bỏ qua và ghi log. Ghi type encoding vào log để đối chiếu. Đúng chữ ký đến từng kiểu dữ liệu thì chỉ kiểm chứng được trên máy thật.
+- **SC-004** (đồng ý): Apps.xm không hook gì lúc app khởi động, chỉ cài hook xoay khi SpringBoard báo app đó được đưa lên xe.
+- **SC-005** (đồng ý, nặng hơn đánh giá ban đầu): hook SBSceneView chỉ đổi hướng cho scene đang chạy trên xe. Bản cũ ảnh hưởng mọi app trên iPhone khi máy nằm ngửa.
+- **SC-006** (đồng ý một phần): cửa sổ đếm crash rút còn 30 giây. Không phân biệt triệt để được respring tay và crash; đã ghi rõ trong HUONG-DAN.
+- **SC-007** (đồng ý): GitHub Actions cố định Xcode 15.4, commit Theos, commit SDK.
+- Bỏ hẳn hook BKSDisplayServicesSetScreenBlanked: bản 0.1.0 thực chất làm màn hình iPhone sáng lại sau 1 giây (trái quy tắc 7 trong AGENTS.md).
+- Thêm log chi tiết `[window]` / `[slot]`: tạo, khởi động, layout, cập nhật scene, giải phóng.
+- Cảnh báo trên màn hình xe nếu phát hiện CarBridge / CarPlayEnable / SidePlay đang cài.
+- Không thêm tính năng giao diện mới. Chưa thử trên máy thật.

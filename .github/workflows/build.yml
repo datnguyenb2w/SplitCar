@@ -4,19 +4,34 @@ on:
   push:
   workflow_dispatch:
 
+# SC-007: co dinh phien ban cong cu de build lap lai duoc
+env:
+  THEOS_COMMIT: 8167f59de02fd32cf45b16bfcb1330dfa5c9974c
+  SDKS_COMMIT: 0222fd5413cf4b9af096f37b4621afa2688572f7
+  SDK_NAME: iPhoneOS16.5.sdk
+  XCODE_APP: /Applications/Xcode_15.4.app
+
 jobs:
   build:
     runs-on: macos-14
     steps:
       - uses: actions/checkout@v4
 
-      - name: Cai Theos
+      - name: Chon Xcode
+        run: |
+          sudo xcode-select -s "$XCODE_APP"
+          xcodebuild -version
+
+      - name: Cai Theos (phien ban co dinh)
         run: |
           brew install ldid make xz
-          git clone --recursive --depth 1 https://github.com/theos/theos.git "$HOME/theos"
-          git clone --depth 1 https://github.com/theos/sdks.git /tmp/sdks
+          git clone --recursive https://github.com/theos/theos.git "$HOME/theos"
+          git -C "$HOME/theos" checkout "$THEOS_COMMIT"
+          git -C "$HOME/theos" submodule update --init --recursive
+          git clone https://github.com/theos/sdks.git /tmp/sdks
+          git -C /tmp/sdks checkout "$SDKS_COMMIT"
           mkdir -p "$HOME/theos/sdks"
-          cp -R /tmp/sdks/iPhoneOS16.5.sdk "$HOME/theos/sdks/"
+          cp -R "/tmp/sdks/$SDK_NAME" "$HOME/theos/sdks/"
 
       - name: Build .deb (rootless)
         run: |

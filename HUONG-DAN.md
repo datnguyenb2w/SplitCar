@@ -41,8 +41,15 @@ Cách 2: cài WSL (Ubuntu) rồi cài Theos theo https://theos.dev/docs/installa
 - App có DRM (Netflix…) sẽ hiện màn đen.
 - Một app không thể vừa chạy trên xe vừa trên iPhone; iPhone sẽ hiện "Đang chạy trên màn hình xe".
 
-## Công tắc hook và chế độ an toàn (từ 0.2.2)
+## Công tắc hook và chế độ an toàn (từ 0.2.3)
 File: `/var/mobile/Library/Preferences/vn.splitcar.plist` (mở bằng Filza; file chỉ xuất hiện sau lần dùng đầu tiên, có thể tự tạo).
-- `hookKeepAlive`, `hookRotationGuard`, `hookPlaceholder` (Boolean, mặc định YES), `hookScreenBlank` (mặc định NO).
-- `safeMode`: tweak tự đặt YES nếu SpringBoard crash 3 lần liền. Sửa thành NO rồi respring để bật lại hook.
-- Bị respring: tắt lần lượt từng hook (đặt NO) để tìm hook gây lỗi, rồi báo lại kèm file crash.
+- `hookKeepAlive`, `hookRotationGuard`, `hookPlaceholder` (Boolean, mặc định YES). Đặt NO rồi respring để tắt từng nhóm.
+- `safeMode`: tweak tự đặt YES nếu SpringBoard chết 3 lần liền trong vòng 30 giây sau khởi động. Khi đó **SplitCar tắt hoàn toàn** (không hook, không hiện bong bóng). Sửa thành NO rồi respring để bật lại.
+- Respring tay 3 lần liền trong 30 giây cũng bị tính là lỗi. Mỗi lần respring nên cách nhau hơn 30 giây.
+- Bị respring: tắt lần lượt từng hook để tìm hook gây lỗi, rồi báo lại kèm file crash.
+
+## Xung đột với tweak khác
+CarBridge, CarPlayEnable, SidePlay cũng đưa app lên CarPlay và can thiệp cùng chỗ với SplitCar. Khi thử SplitCar, nên **tắt các tweak đó** (gỡ tạm, hoặc dùng Choicy để tắt chúng trong SpringBoard). Nếu phát hiện chúng, SplitCar sẽ hiện cảnh báo đỏ trên màn hình xe.
+
+## Đọc log
+Tìm các dòng `[SplitCar]`: `Hook ...` / `BO QUA hook ...` (hook nào chạy được trên iOS của anh), `[window] ...`, `[slot] ...` (tạo, cập nhật, giải phóng từng app).

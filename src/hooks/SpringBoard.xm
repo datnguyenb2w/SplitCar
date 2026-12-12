@@ -1,7 +1,6 @@
 #import "../common.h"
 #import "../SCSplitWindow.h"
 
-int (*orig_BKSDisplayServicesSetScreenBlanked)(int) = NULL;
 
 NSMutableSet *SCHostedBundleIDs(void)
 {
@@ -30,11 +29,12 @@ BOOL SCHookEnabled(NSString *key)
     if (SCSafeMode()) return NO;
     id v = [SCPrefs() objectForKey:key];
     if (v) return [v boolValue];
-    return ![key isEqualToString:kSCHookScreenBlank]; // mac dinh: tat ca BAT, rieng screen-blank TAT
+    return YES; // mac dinh: tat ca BAT
 }
 
-// Dem so lan SpringBoard khoi dong ma chua chay on dinh duoc 60 giay.
-// 3 lan lien tiep -> tu bat che do an toan (chi giu hook phat hien CarPlay).
+// SC-006: Dem so lan SpringBoard chet trong vong 30 giay sau khi khoi dong.
+// 3 lan lien tiep -> tu bat che do an toan. iOS khong cho biet respring la do nguoi dung hay do crash,
+// nen respring tay 3 lan lien trong 30 giay cung bi tinh.
 static void SCCrashGuard(void)
 {
     NSUserDefaults *p = SCPrefs();
@@ -47,10 +47,33 @@ static void SCCrashGuard(void)
         [p setBool:YES forKey:kSCSafeMode];
         [p synchronize];
     }
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(60 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(30 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        SCLog(@"SpringBoard on dinh 30 giay -> dat lai bo dem");
         [SCPrefs() setInteger:0 forKey:@"unstableBoots"];
         [SCPrefs() synchronize];
     });
+}
+
+// SC-003: chi hook khi class VA method ton tai, va so tham so khop.
+// Ghi type encoding vao log de doi chieu chu ky tren iOS 16.7.10.
+static BOOL SCCanHook(NSString *className, NSArray<NSString *> *selectors)
+{
+    Class cls = objc_getClass(className.UTF8String);
+    if (!cls) { SCLog(@"BO QUA hook %@: khong co class", className); return NO; }
+    for (NSString *selName in selectors)
+    {
+        Method m = class_getInstanceMethod(cls, NSSelectorFromString(selName));
+        if (!m) { SCLog(@"BO QUA hook %@: khong co method %@", className, selName); return NO; }
+        unsigned expected = 2 + (unsigned)[[selName componentsSeparatedByString:@":"] count] - 1;
+        unsigned actual = method_getNumberOfArguments(m);
+        if (actual != expected)
+        {
+            SCLog(@"BO QUA hook %@ %@: so tham so %u, mong doi %u", className, selName, actual, expected);
+            return NO;
+        }
+        SCLog(@"Hook %@ %@ [%s]", className, selName, method_getTypeEncoding(m));
+    }
+    return YES;
 }
 
 static NSString *SCBundleIDForScene(id scene)
@@ -108,11 +131,28 @@ static void SCCheckCarPlayScreen(void)
 
 - (void)updateSettings:(id)settings withTransitionContext:(id)context completion:(id)completion
 {
+    // SC-001: khong tra ve som nua (lam mat completion). Neu iOS muon dua app dang chay tren xe
+    // xuong nen thi sua settings thanh "van o tien canh" roi van goi ham goc + completion.
     NSString *bid = SCBundleIDForScene(self);
-    if (bid && [SCHostedBundleIDs() containsObject:bid])
+    if (bid && [SCHostedBundleIDs() containsObject:bid]
+        && [settings respondsToSelector:NSSelectorFromString(@"isForeground")]
+        && objcInvokeT(settings, @"isForeground", BOOL) == NO
+        && [settings respondsToSelector:@selector(mutableCopy)])
     {
-        if ([settings respondsToSelector:NSSelectorFromString(@"isForeground")] && objcInvokeT(settings, @"isForeground", BOOL) == NO)
-            return; // khong cho app dang chay tren xe bi day xuong nen
+        @try
+        {
+            id fixed = [settings mutableCopy];
+            if ([fixed respondsToSelector:NSSelectorFromString(@"setForeground:")])
+            {
+                ((void (*)(id, SEL, BOOL))objc_msgSend)(fixed, NSSelectorFromString(@"setForeground:"), YES);
+                if ([fixed respondsToSelector:NSSelectorFromString(@"setBackgrounded:")])
+                    ((void (*)(id, SEL, BOOL))objc_msgSend)(fixed, NSSelectorFromString(@"setBackgrounded:"), NO);
+                SCLog(@"Giu %@ o tien canh (iOS dinh dua xuong nen)", bid);
+                %orig(fixed, context, completion);
+                return;
+            }
+        }
+        @catch (NSException *e) { SCLog(@"FBScene: khong sua duoc settings cho %@: %@", bid, e); }
     }
     %orig;
 }
@@ -147,8 +187,18 @@ static void SCCheckCarPlayScreen(void)
 
 - (void)_updateReferenceSize:(CGSize)size andOrientation:(long long)orientation
 {
-    // Scene khong ho tro huong ngua/up mat -> ep ve ngang
-    if (orientation > 4) return %orig(size, 3);
+    // SC-005: chi xu ly scene dang chay tren xe; app tren iPhone giu nguyen hanh vi cua iOS
+    if (orientation > 4 && [(id)self respondsToSelector:NSSelectorFromString(@"sceneHandle")])
+    {
+        SCSplitWindow *w = [SCSplitWindow shared];
+        id handle = nil;
+        @try { handle = objcInvoke(self, @"sceneHandle"); } @catch (NSException *e) {}
+        if (w && handle && [w isHostingSceneHandle:handle])
+        {
+            SCLog(@"SBSceneView: doi huong %lld -> 3 cho scene tren xe", orientation);
+            return %orig(size, 3);
+        }
+    }
     %orig;
 }
 
@@ -211,43 +261,36 @@ static void SCCheckCarPlayScreen(void)
 
 %end
 
-// ------------------------------------------ Cho phep video/ban do chay khi tat man hinh
-static int hook_BKSDisplayServicesSetScreenBlanked(int blanked)
-{
-    if (blanked == 1 && SCHostedBundleIDs().count > 0)
-    {
-        orig_BKSDisplayServicesSetScreenBlanked(1);
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-            orig_BKSDisplayServicesSetScreenBlanked(0); // khong lam sang man hinh that
-        });
-        return 0;
-    }
-    return orig_BKSDisplayServicesSetScreenBlanked(blanked);
-}
-
 %ctor
 {
     if (![[[NSBundle mainBundle] bundleIdentifier] isEqualToString:@"com.apple.springboard"]) return;
 
     SCCrashGuard();
-    SCLog(@"Nap vao SpringBoard (safeMode=%d keepAlive=%d rotation=%d placeholder=%d screenBlank=%d)",
-          SCSafeMode(), SCHookEnabled(kSCHookKeepAlive), SCHookEnabled(kSCHookRotationGuard),
-          SCHookEnabled(kSCHookPlaceholder), SCHookEnabled(kSCHookScreenBlank));
 
+    // SC-002: che do an toan = khong hook gi, khong tao cua so tren xe
+    if (SCSafeMode())
+    {
+        SCLog(@"CHE DO AN TOAN: SplitCar khong hoat dong. Dat safeMode = NO trong vn.splitcar.plist roi respring de bat lai.");
+        return;
+    }
+
+    SCLog(@"Nap vao SpringBoard 0.2.3 (keepAlive=%d rotation=%d placeholder=%d)",
+          SCHookEnabled(kSCHookKeepAlive), SCHookEnabled(kSCHookRotationGuard), SCHookEnabled(kSCHookPlaceholder));
+
+    if (!SCCanHook(@"SpringBoard", @[@"applicationDidFinishLaunching:"]))
+    {
+        SCLog(@"Khong hook duoc SpringBoard -> SplitCar tat.");
+        return;
+    }
     %init(SB_CORE);
-    // Moi hook co cong tac rieng, va chi hook khi class ton tai (tranh crash neu iOS doi ten)
+
     if (SCHookEnabled(kSCHookKeepAlive))
     {
-        if (objc_getClass("FBScene")) %init(SB_FBSCENE);
-        if (objc_getClass("SBSuspendedUnderLockManager")) %init(SB_LOCK);
+        if (SCCanHook(@"FBScene", @[@"updateSettings:withTransitionContext:completion:"])) %init(SB_FBSCENE);
+        if (SCCanHook(@"SBSuspendedUnderLockManager", @[@"_shouldBeBackgroundUnderLockForScene:withSettings:"])) %init(SB_LOCK);
     }
-    if (SCHookEnabled(kSCHookRotationGuard) && objc_getClass("SBSceneView")) %init(SB_SCENEVIEW);
-    if (SCHookEnabled(kSCHookPlaceholder) && objc_getClass("SBDeviceApplicationSceneView")) %init(SB_PLACEHOLDER);
-
-    if (SCHookEnabled(kSCHookScreenBlank))
-    {
-        void *sym = dlsym(RTLD_DEFAULT, "BKSDisplayServicesSetScreenBlanked");
-        if (sym)
-            MSHookFunction(sym, (void *)hook_BKSDisplayServicesSetScreenBlanked, (void **)&orig_BKSDisplayServicesSetScreenBlanked);
-    }
+    if (SCHookEnabled(kSCHookRotationGuard) && SCCanHook(@"SBSceneView", @[@"_updateReferenceSize:andOrientation:"]))
+        %init(SB_SCENEVIEW);
+    if (SCHookEnabled(kSCHookPlaceholder) && SCCanHook(@"SBDeviceApplicationSceneView", @[@"setDisplayMode:animationFactory:completion:"]))
+        %init(SB_PLACEHOLDER);
 }

@@ -30,6 +30,7 @@
         _application = objcInvoke_1(appController, @"applicationWithBundleIdentifier:", bundleID);
         SCExpect(_application, @"SBApplication");
 
+        SCLog(@"[slot] tao o cho %@", bundleID);
         [self setupLoadingView];
         [self setupLiveAppView];
     }
@@ -108,6 +109,7 @@
     __weak SCAppSlot *weakSelf = self;
     __weak id weakTransaction = sceneUpdateTransaction;
     void (^completion)(int) = ^(int result) {
+        SCLog(@"[slot] %@: scene transaction xong (result=%d)", appIdentifier, result);
         id strongTransaction = weakTransaction;
         if (strongTransaction) [transactions removeObject:strongTransaction];
 
@@ -117,6 +119,7 @@
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.8 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
                 SCAppSlot *s = weakSelf;
                 if (!s || s.tornDown) return;
+                SCLog(@"[slot] %@: app da khoi dong, scene=%@", s.bundleID, objcInvoke([s sceneHandle], @"sceneIfExists") ? @"co" : @"KHONG CO");
                 [s removeLoadingView];
                 [s attachSceneMonitorWithLayoutManager:sceneLayoutManager];
                 // Ap lai kich thuoc/huong sau khi scene da ton tai
@@ -234,6 +237,7 @@
         sx = w / vw; sy = h / vh;
     }
 
+    SCLog(@"[slot] %@: layout o=%@ ao=%.0fx%.0f scale=%.2fx%.2f huong=%d %@", self.bundleID, NSStringFromCGRect(frame), vw, vh, sx, sy, orientation, self.fitMode ? @"vua-khung" : @"keo-gian");
     [self applySceneSize:CGSizeMake(vw, vh) orientation:orientation];
 
     @try
@@ -272,6 +276,7 @@
         if ([settings respondsToSelector:NSSelectorFromString(@"setInterfaceOrientation:")])
             ((void (*)(id, SEL, long long))objc_msgSend)(settings, NSSelectorFromString(@"setInterfaceOrientation:"), orientation);
         ((void (*)(id, SEL, id, id, id))objc_msgSend)(appScene, NSSelectorFromString(@"updateSettings:withTransitionContext:completion:"), settings, nil, nil);
+        SCLog(@"[slot] %@: cap nhat scene %.0fx%.0f huong=%d", self.bundleID, size.width, size.height, orientation);
     }
     @catch (NSException *e) { SCLog(@"doi kich thuoc scene loi: %@", e); }
 }
@@ -282,6 +287,7 @@
 {
     if (self.tornDown) return;
     self.tornDown = YES;
+    SCLog(@"[slot] giai phong %@", self.bundleID);
 
     @try { [self.sceneMonitor invalidate]; } @catch (NSException *e) {}
     self.sceneMonitor = nil;
