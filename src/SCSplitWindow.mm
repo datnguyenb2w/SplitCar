@@ -85,8 +85,6 @@ typedef NS_ENUM(NSInteger, SCSide) { SCSideLeft = 0, SCSideRight = 1 };
         [self buildUI];
         [self minimize];
         self.window.hidden = NO;
-        // Cho phep ve/video chay khi iPhone khoa man hinh (khong lam sang man hinh)
-        // Preserve system display state.
     }
     return self;
 }
@@ -273,6 +271,9 @@ typedef NS_ENUM(NSInteger, SCSide) { SCSideLeft = 0, SCSideRight = 1 };
     [self relayout];
 
     if (!left && !right) [self pickLeft];
+
+    if (SCSafeMode())
+        [self showError:@"Đang ở CHẾ ĐỘ AN TOÀN (SpringBoard đã crash liên tiếp) – các hook phụ bị tắt, app trên xe có thể dừng khi khoá máy."];
 }
 
 - (void)minimize

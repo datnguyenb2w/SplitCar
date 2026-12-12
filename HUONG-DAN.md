@@ -40,3 +40,9 @@ Cách 2: cài WSL (Ubuntu) rồi cài Theos theo https://theos.dev/docs/installa
 - Chạy 2 app + CarPlay cùng lúc tốn RAM; iPhone X (3 GB) có thể tự tắt một app nặng.
 - App có DRM (Netflix…) sẽ hiện màn đen.
 - Một app không thể vừa chạy trên xe vừa trên iPhone; iPhone sẽ hiện "Đang chạy trên màn hình xe".
+
+## Công tắc hook và chế độ an toàn (từ 0.2.2)
+File: `/var/mobile/Library/Preferences/vn.splitcar.plist` (mở bằng Filza; file chỉ xuất hiện sau lần dùng đầu tiên, có thể tự tạo).
+- `hookKeepAlive`, `hookRotationGuard`, `hookPlaceholder` (Boolean, mặc định YES), `hookScreenBlank` (mặc định NO).
+- `safeMode`: tweak tự đặt YES nếu SpringBoard crash 3 lần liền. Sửa thành NO rồi respring để bật lại hook.
+- Bị respring: tắt lần lượt từng hook (đặt NO) để tìm hook gây lỗi, rồi báo lại kèm file crash.

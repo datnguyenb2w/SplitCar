@@ -41,3 +41,13 @@
 NSMutableSet *SCHostedBundleIDs(void);
 
 extern int (*orig_BKSDisplayServicesSetScreenBlanked)(int);
+
+// Cong tac bat/tat tung hook (sua bang Filza: /var/mobile/Library/Preferences/vn.splitcar.plist)
+#define kSCHookKeepAlive     @"hookKeepAlive"      // giu app tren xe chay khi khoa may / mo app khac (mac dinh BAT)
+#define kSCHookRotationGuard @"hookRotationGuard"  // chong crash khi iPhone nam ngua (mac dinh BAT)
+#define kSCHookPlaceholder   @"hookPlaceholder"    // chu "Dang chay tren man hinh xe" tren iPhone (mac dinh BAT)
+#define kSCHookScreenBlank   @"hookScreenBlank"    // can thiep tat man hinh iPhone (mac dinh TAT, thu nghiem)
+#define kSCSafeMode          @"safeMode"           // tu bat khi SpringBoard crash lien tiep; dat NO de bat lai hook
+
+BOOL SCHookEnabled(NSString *key);
+BOOL SCSafeMode(void);

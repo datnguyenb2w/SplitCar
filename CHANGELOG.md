@@ -18,3 +18,14 @@ Quy ước: mỗi lần sửa ghi rõ **ai sửa** (Claude / ChatGPT / anh), **s
 - Như 0.2.0, thêm: không build Apps.xm nữa (Makefile chỉ lấy SpringBoard.xm), bỏ com.apple.UIKit khỏi SplitCar.plist (tweak chỉ nạp vào SpringBoard).
 - Không thay đổi gì ở SCAppPicker, SCSplitWindow.h, SCAppSlot.h, common.h.
 - Lý do "stability" chưa được ghi lại; chưa có log/crash đi kèm.
+
+## 0.2.2 (Claude, 2026-12-12)
+- Bật lại các hook ChatGPT đã tắt, nhưng mỗi hook có công tắc riêng trong `/var/mobile/Library/Preferences/vn.splitcar.plist` (sửa bằng Filza, rồi respring):
+  - `hookKeepAlive` (FBScene + SBSuspendedUnderLockManager): mặc định BẬT
+  - `hookRotationGuard` (SBSceneView): mặc định BẬT
+  - `hookPlaceholder` (SBDeviceApplicationSceneView + vẽ chữ trên iPhone): mặc định BẬT
+  - `hookScreenBlank` (BKSDisplayServicesSetScreenBlanked): mặc định TẮT. Bản 0.1.0 có thể làm màn hình iPhone sáng lại sau khi tắt, cần xem lại trước khi bật.
+- Bỏ hẳn lệnh `BKSDisplayServicesSetScreenBlanked(0)` khi tạo cửa sổ (đồng ý với ChatGPT: không nên tự làm sáng màn hình).
+- Chế độ an toàn tự động: nếu SpringBoard khởi động 3 lần liên tiếp mà không chạy ổn được 60 giây, tweak tự đặt `safeMode = YES` và chỉ giữ hook phát hiện CarPlay. Muốn bật lại: sửa `safeMode` thành NO rồi respring. Lưu ý: tự respring 3 lần liền trong vòng 1 phút cũng sẽ kích hoạt chế độ này.
+- Build lại Apps.xm và nạp vào UIKit (hook này chỉ hoạt động khi SpringBoard gửi lệnh xoay; bình thường chỉ gọi lại hàm gốc).
+- Log khi khởi động ghi rõ hook nào đang bật: tìm `[SplitCar] Nap vao SpringBoard`.
