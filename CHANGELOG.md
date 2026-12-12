@@ -8,5 +8,13 @@ Quy ước: mỗi lần sửa ghi rõ **ai sửa** (Claude / ChatGPT / anh), **s
 - Hook: SpringBoard (phát hiện CarPlay), FBScene + SBSuspendedUnderLockManager (giữ app chạy khi khoá máy hoặc mở app khác), SBSceneView (chống crash xoay), SBDeviceApplicationSceneView (placeholder trên iPhone), BKSDisplayServicesSetScreenBlanked; Apps.xm ép hướng xoay trong app.
 - Chưa thử trên máy thật.
 
-## 0.2.1 (ChatGPT, 2026-12-11): chờ đưa mã nguồn lên
-- Theo file .deb: bỏ các hook FBScene, SBSuspendedUnderLockManager, SBSceneView, SBDeviceApplicationSceneView, BKSDisplayServicesSetScreenBlanked và Apps.xm; plist chỉ nạp vào SpringBoard.
+## 0.2.0 (ChatGPT, 2026-12-11)
+- ARCHS chỉ còn arm64 (đủ cho iPhone X).
+- Comment lệnh vẽ placeholder trong SCAppSlot và lệnh gọi BKSDisplayServicesSetScreenBlanked(0) trong SCSplitWindow.
+- Comment các %init của hook FBScene, SBSuspendedUnderLockManager, SBSceneView, SBDeviceApplicationSceneView, và MSHookFunction cho BKSDisplayServicesSetScreenBlanked. Ghi chú trong code: "Disabled for stability".
+- Apps.xm vẫn được build, plist vẫn nạp vào UIKit.
+
+## 0.2.1 (ChatGPT, 2026-12-11)
+- Như 0.2.0, thêm: không build Apps.xm nữa (Makefile chỉ lấy SpringBoard.xm), bỏ com.apple.UIKit khỏi SplitCar.plist (tweak chỉ nạp vào SpringBoard).
+- Không thay đổi gì ở SCAppPicker, SCSplitWindow.h, SCAppSlot.h, common.h.
+- Lý do "stability" chưa được ghi lại; chưa có log/crash đi kèm.

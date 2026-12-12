@@ -86,7 +86,7 @@ typedef NS_ENUM(NSInteger, SCSide) { SCSideLeft = 0, SCSideRight = 1 };
         [self minimize];
         self.window.hidden = NO;
         // Cho phep ve/video chay khi iPhone khoa man hinh (khong lam sang man hinh)
-        if (orig_BKSDisplayServicesSetScreenBlanked) orig_BKSDisplayServicesSetScreenBlanked(0);
+        // Preserve system display state.
     }
     return self;
 }

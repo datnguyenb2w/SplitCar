@@ -1,6 +1,6 @@
 Package: vn.splitcar.tweak
 Name: SplitCar
-Version: 0.1.0
+Version: 0.2.1
 Architecture: iphoneos-arm64
 Depends: mobilesubstrate, firmware (>= 15.0)
 Description: Chia doi man hinh CarPlay, chon 2 ung dung bat ky (ban ca nhan, thu nghiem)

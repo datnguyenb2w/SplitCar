@@ -143,7 +143,7 @@
     [self.containerView insertSubview:vcView atIndex:0];
 
     // Neu app cung dang mo tren man hinh iPhone -> hien man hinh "dang chay tren xe"
-    [self drawPlaceholderOnMainScreenCounterpart];
+    // Placeholder disabled in stability build.
 }
 
 - (void)attachSceneMonitorWithLayoutManager:(id)sceneLayoutManager
