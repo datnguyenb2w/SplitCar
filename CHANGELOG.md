@@ -42,3 +42,6 @@ Quy ước: mỗi lần sửa ghi rõ **ai sửa** (Claude / ChatGPT / anh), **s
 - Thêm log chi tiết `[window]` / `[slot]`: tạo, khởi động, layout, cập nhật scene, giải phóng.
 - Cảnh báo trên màn hình xe nếu phát hiện CarBridge / CarPlayEnable / SidePlay đang cài.
 - Không thêm tính năng giao diện mới. Chưa thử trên máy thật.
+
+### 0.2.3 sửa CI (Claude, 2026-12-12)
+- GitHub Actions: đổi runner `macos-14` sang `macos-15` (GitHub đã ngừng hỗ trợ macos-14 từ 2/11/2026, job bị huỷ ngay), Xcode 16.4. Giữ nguyên commit Theos và SDK. Do ChatGPT phát hiện.
