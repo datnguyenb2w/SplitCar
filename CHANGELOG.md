@@ -60,3 +60,10 @@ Quy ước: mỗi lần sửa ghi rõ **ai sửa** (Claude / ChatGPT / anh), **s
 - **SC-013** (đồng ý): dump đầy đủ chỉ 1 lần cho mỗi phiên bản iOS (file mốc `.dumped-<probe>-<build>-<process>`); những lần cắm xe sau chỉ ghi vài dòng. Giữ tối đa 3 file log, mỗi file tối đa 8 MB. Muốn dump lại: xoá file `.dumped-*`.
 - **SC-014** (đồng ý): GitHub Actions tách 2 job độc lập (goi chính lỗi không chặn Probe), mỗi gói một artifact riêng tên `<goi>-<version>-<commit>`, kèm file `.sha256`; log build in `dpkg-deb -I` / `-c`.
 - Chưa thử trên máy thật.
+
+## 0.2.4 (Claude, 2026-12-12): sửa tối thiểu cách A theo review của Bơ (ChatGPT)
+- **SC-008** (đồng ý): hook FBScene chỉ *chuẩn bị* settings trong `@try`. Hàm gốc được gọi **đúng một lần**, ở ngoài `@try`, trong hai nhánh if/else loại trừ nhau. Chuẩn bị lỗi thì dùng settings gốc của iOS.
+- **SC-011** (đồng ý một phần): mỗi lần SpringBoard khởi động, kể cả ở chế độ an toàn, gửi thông báo `vn.splitcar.reset` sau 3 giây. App đã bị ép hướng từ phiên trước sẽ bỏ ép và trở về hướng của thiết bị. Hook đã cài trong app vẫn còn đến khi app tắt, nhưng chỉ gọi hàm gốc. HUONG-DAN không còn ghi "tắt hoàn toàn".
+- **SC-012** (đồng ý một phần, ưu tiên thấp): **để sau**. Phạm vi xoay chỉ trong process của chính app đang trên xe; sẽ xem lại nếu còn giữ cách A.
+- Gốc nhánh: `claude/v0.3.0-probe2` (repo có cả gói chính và Probe).
+- Chưa thử trên máy thật.

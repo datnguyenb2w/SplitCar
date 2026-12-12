@@ -131,30 +131,44 @@ static void SCCheckCarPlayScreen(void)
 
 - (void)updateSettings:(id)settings withTransitionContext:(id)context completion:(id)completion
 {
-    // SC-001: khong tra ve som nua (lam mat completion). Neu iOS muon dua app dang chay tren xe
-    // xuong nen thi sua settings thanh "van o tien canh" roi van goi ham goc + completion.
+    // SC-001: khong tra ve som (lam mat completion).
+    // SC-008: chi CHUAN BI settings trong @try; ham goc duoc goi DUNG MOT LAN, ngoai @try.
+    id fixed = nil;
     NSString *bid = SCBundleIDForScene(self);
-    if (bid && [SCHostedBundleIDs() containsObject:bid]
-        && [settings respondsToSelector:NSSelectorFromString(@"isForeground")]
-        && objcInvokeT(settings, @"isForeground", BOOL) == NO
-        && [settings respondsToSelector:@selector(mutableCopy)])
+    if (bid && [SCHostedBundleIDs() containsObject:bid])
     {
         @try
         {
-            id fixed = [settings mutableCopy];
-            if ([fixed respondsToSelector:NSSelectorFromString(@"setForeground:")])
+            if ([settings respondsToSelector:NSSelectorFromString(@"isForeground")]
+                && objcInvokeT(settings, @"isForeground", BOOL) == NO
+                && [settings respondsToSelector:@selector(mutableCopy)])
             {
-                ((void (*)(id, SEL, BOOL))objc_msgSend)(fixed, NSSelectorFromString(@"setForeground:"), YES);
-                if ([fixed respondsToSelector:NSSelectorFromString(@"setBackgrounded:")])
-                    ((void (*)(id, SEL, BOOL))objc_msgSend)(fixed, NSSelectorFromString(@"setBackgrounded:"), NO);
-                SCLog(@"Giu %@ o tien canh (iOS dinh dua xuong nen)", bid);
-                %orig(fixed, context, completion);
-                return;
+                id copy = [settings mutableCopy];
+                if ([copy respondsToSelector:NSSelectorFromString(@"setForeground:")])
+                {
+                    ((void (*)(id, SEL, BOOL))objc_msgSend)(copy, NSSelectorFromString(@"setForeground:"), YES);
+                    if ([copy respondsToSelector:NSSelectorFromString(@"setBackgrounded:")])
+                        ((void (*)(id, SEL, BOOL))objc_msgSend)(copy, NSSelectorFromString(@"setBackgrounded:"), NO);
+                    fixed = copy;
+                }
             }
         }
-        @catch (NSException *e) { SCLog(@"FBScene: khong sua duoc settings cho %@: %@", bid, e); }
+        @catch (NSException *e)
+        {
+            fixed = nil; // chuan bi loi -> dung settings goc cua iOS
+            SCLog(@"FBScene: khong chuan bi duoc settings cho %@: %@", bid, e);
+        }
     }
-    %orig;
+
+    if (fixed)
+    {
+        SCLog(@"Giu %@ o tien canh (iOS dinh dua xuong nen)", bid);
+        %orig(fixed, context, completion);
+    }
+    else
+    {
+        %orig;
+    }
 }
 
 %end
@@ -267,6 +281,13 @@ static void SCCheckCarPlayScreen(void)
 
     SCCrashGuard();
 
+    // SC-011: moi lan SpringBoard khoi dong (ke ca che do an toan), bao moi app tra huong xoay ve mac dinh.
+    // App con song tu phien truoc (vi du SpringBoard vua crash) se khong bi ket o huong da ep.
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        @try { [[objc_getClass("NSDistributedNotificationCenter") defaultCenter] postNotificationName:SC_RESET_NOTIFICATION object:nil userInfo:nil]; }
+        @catch (NSException *e) {}
+    });
+
     // SC-002: che do an toan = khong hook gi, khong tao cua so tren xe
     if (SCSafeMode())
     {
@@ -274,7 +295,7 @@ static void SCCheckCarPlayScreen(void)
         return;
     }
 
-    SCLog(@"Nap vao SpringBoard 0.2.3 (keepAlive=%d rotation=%d placeholder=%d)",
+    SCLog(@"Nap vao SpringBoard 0.2.4 (keepAlive=%d rotation=%d placeholder=%d)",
           SCHookEnabled(kSCHookKeepAlive), SCHookEnabled(kSCHookRotationGuard), SCHookEnabled(kSCHookPlaceholder));
 
     if (!SCCanHook(@"SpringBoard", @[@"applicationDidFinishLaunching:"]))

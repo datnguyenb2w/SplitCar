@@ -40,6 +40,16 @@ static void SCRotateAllWindows(long long orientation)
     NSString *bid = [[NSBundle mainBundle] bundleIdentifier];
     if (![path hasSuffix:@".app"] || !bid || [bid isEqualToString:@"com.apple.springboard"]) return;
 
+    // SC-011: SpringBoard vua khoi dong lai -> bo ep huong (hook neu da cai se chi goi ham goc)
+    [[objc_getClass("NSDistributedNotificationCenter") defaultCenter] addObserverForName:SC_RESET_NOTIFICATION object:nil queue:[NSOperationQueue mainQueue] usingBlock:^(NSNotification *note) {
+        if (!gHooksInstalled || gOrientationOverride <= 0) return;
+        gOrientationOverride = -1;
+        long long target = (long long)[[UIDevice currentDevice] orientation];
+        if (target < 1 || target > 4) target = 1;
+        SCRotateAllWindows(target);
+        SCLog(@"%@: SpringBoard khoi dong lai -> bo ep huong xoay", bid);
+    }];
+
     [[objc_getClass("NSDistributedNotificationCenter") defaultCenter] addObserverForName:SC_ORIENTATION_NOTIFICATION object:bid queue:[NSOperationQueue mainQueue] usingBlock:^(NSNotification *note) {
         long long requested = [note.userInfo[@"orientation"] longLongValue];
 

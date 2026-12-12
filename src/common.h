@@ -27,6 +27,8 @@
 
 // Thong bao gui sang process cua app de ep huong xoay
 #define SC_ORIENTATION_NOTIFICATION @"vn.splitcar.orientation"
+// SpringBoard vua khoi dong: moi app bo ep huong xoay (SC-011)
+#define SC_RESET_NOTIFICATION @"vn.splitcar.reset"
 
 // Luu cai dat (trong SpringBoard)
 #define SC_PREFS_SUITE @"vn.splitcar"

@@ -44,7 +44,7 @@ Cách 2: cài WSL (Ubuntu) rồi cài Theos theo https://theos.dev/docs/installa
 ## Công tắc hook và chế độ an toàn (từ 0.2.3)
 File: `/var/mobile/Library/Preferences/vn.splitcar.plist` (mở bằng Filza; file chỉ xuất hiện sau lần dùng đầu tiên, có thể tự tạo).
 - `hookKeepAlive`, `hookRotationGuard`, `hookPlaceholder` (Boolean, mặc định YES). Đặt NO rồi respring để tắt từng nhóm.
-- `safeMode`: tweak tự đặt YES nếu SpringBoard chết 3 lần liền trong vòng 30 giây sau khởi động. Khi đó **SplitCar tắt hoàn toàn** (không hook, không hiện bong bóng). Sửa thành NO rồi respring để bật lại.
+- `safeMode`: tweak tự đặt YES nếu SpringBoard chết 3 lần liền trong vòng 30 giây sau khởi động. Khi đó SplitCar **không cài hook nào trong SpringBoard và không hiện bong bóng**. App đã bị ép hướng xoay từ phiên trước sẽ được trả về hướng mặc định khoảng 3 giây sau khi SpringBoard khởi động. Muốn gỡ sạch hoàn toàn thì gỡ gói bằng Sileo. Sửa thành NO rồi respring để bật lại.
 - Respring tay 3 lần liền trong 30 giây cũng bị tính là lỗi. Mỗi lần respring nên cách nhau hơn 30 giây.
 - Bị respring: tắt lần lượt từng hook để tìm hook gây lỗi, rồi báo lại kèm file crash.
 
