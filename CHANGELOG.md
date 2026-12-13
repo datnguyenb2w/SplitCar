@@ -220,7 +220,7 @@ Giới hạn của bản này:
 
 **SC-039.1 (P1)**
 - Đường xử lý ngắt **không bao giờ tạo cửa sổ**. Đã bỏ hai lệnh gọi `carPlayConnectedToScreen:` trong `SCEvaluateDisconnect`.
-- Thêm tập yếu chứa các màn hình đã xác nhận ngắt. `SCCarPlayScreen()` bỏ qua các màn hình trong tập này. Một màn hình chỉ được gỡ khỏi tập khi có `UIScreenDidConnectNotification` với `note.object` đúng là nó.
+- Thêm tập yếu chứa các màn hình đã xác nhận ngắt. `SCCarPlayScreen()` bỏ qua các màn hình trong tập này. Một màn hình chỉ được gỡ khỏi tập khi có `UIScreenDidConnectNotification` với `note.object` đúng là nó. *(Đính chính ở 0.2.5-7.2: câu này tuyệt đối quá; nhánh thay cửa sổ của 0.2.5-7.1 cũng gỡ đánh dấu. Đã sửa ở 0.2.5-7.2.)*
 - Đường kết nối ưu tiên dùng `note.object` nếu đó là màn hình xe.
 - Không tự mở chia đôi khi cắm lại.
 
@@ -263,6 +263,57 @@ Giới hạn của bản này:
 
 ### Theo dõi, chưa sửa
 - **SC-018/024:** vòng tham chiếu của transaction. Đoạn code này không chạy được khi bong bóng còn khoá.
+
+### Kết quả thử trên xe
+Chưa có.
+
+## 0.2.5-7.2 (Claude, 2026-12-13): sửa theo rà soát Codex số 02
+Căn cứ: Codex 02 (commit `f27738f`), phản hồi Claude bản 2, Bơ chấp thuận phạm vi, chủ dự án duyệt. **Bong bóng vẫn khoá.** Không đổi SC-037, phần host, bố cục, màu, cơ chế cuộc gọi, crash guard, safeMode. Nguồn Sileo vẫn ở 0.2.5-6.
+
+### Logic dùng chung và mô hình kiểm thử
+- Logic quyết định kết nối/ngắt và tổng hợp kết quả teardown được tách sang `src/SCConnLogic.c/.h` (C thuần).
+- Tweak (`SpringBoard.xm`, `SCSplitWindow.mm`) và mô hình kiểm thử `tests/conn_model.c` **gọi chung** logic này. Lớp Objective-C chỉ còn là "thế giới" UIKit: quan sát danh sách màn hình, hẹn giờ, thực hiện hành động.
+- `tests/conn_model.c` có 21 kịch bản kết nối/ngắt (K01–K21) và 6 kịch bản tổng hợp teardown (T01–T06), tổng 50 phép kiểm.
+- CI chạy các test này **trước khi build**; test thất bại thì CI dừng.
+- Kết quả mô hình không thay thế nghiệm thu trên thiết bị.
+
+### A. Hai bộ đếm riêng
+- `connectGen` và `disconnectGen` tách riêng. Thông báo ngắt không bao giờ huỷ lịch kết nối. Thông báo kết nối huỷ các kiểm tra ngắt đang chờ.
+- Lịch kết nối kiểm tra lại màn hình khi chạy: phải còn trong danh sách, là xe "CÓ", và chưa đánh dấu ngắt.
+- Một màn hình xe **khác** báo ngắt, trong khi màn hình đang gắn vẫn hợp lệ: chỉ đánh dấu ngắt, không kiểm tra, không thu nhỏ.
+
+### B. Teardown và kết thúc phiên
+- `-[SCAppSlot tearDown]` trả về trạng thái của các bước thiết yếu: tắt Live, đưa về nền ("đã gửi yêu cầu"), gỡ view (có kiểm tra lại sau khi gỡ).
+- Hai slot được dọn độc lập.
+- `minimize` và teardown ghi trạng thái từng bước. Mỗi bước nhận một trong năm trạng thái: đã kiểm tra / đã gửi yêu cầu / bỏ qua / NÉM NGOẠI LỆ / CHƯA ĐẠT.
+- Chỉ gọi `SCSessionEnded` khi không bước thiết yếu nào ném ngoại lệ hoặc chưa đạt (SC-026).
+- Nếu bước thu khung hoặc ẩn `rootView` không đạt, **ẩn hẳn cửa sổ** để trả màn hình cho CarPlay.
+- Callback cuộc gọi bọc `minimize` trong `@try`.
+
+### C. Ba trạng thái, khôi phục trước
+- `SCCarScreenTri` trả về CÓ / KHÔNG / KHÔNG RÕ. Trả KHÔNG RÕ khi API cửa sổ không qua tự kiểm tra, khi thiếu selector, hoặc khi có ngoại lệ. KHÔNG RÕ đi vào nhánh kiểm tra, không bị bỏ qua.
+- So con trỏ trước mọi truy vấn khác. Chẩn đoán màn hình được ghi **sau** hành động, trong `@try` riêng, và không đọc `bounds`.
+- Tập màn hình đã ngắt dùng tham chiếu yếu so theo con trỏ, không gửi message tới đối tượng.
+
+### D. Đo thời gian
+- Đo tại nơi gọi, bằng `CLOCK_MONOTONIC`.
+- Phạm vi đo: phần đồng bộ trên main thread, gồm dò, ghép khối, lọc, NSLog và **gửi** tác vụ ghi file.
+- **Không** gồm phần ghi file bất đồng bộ.
+- Mốc 100 ms chỉ dùng để cảnh báo.
+
+### E. Dữ liệu log
+- Chỉ ghi giá trị là `NSString` dài ≤ 120 ký tự; giá trị khác ghi thành `<khong phai chuoi>` hoặc `<qua dai>`.
+- Bỏ pid thô, chỉ ghi "có pid" và kết quả so sánh.
+- Bộ lọc `<id>` được tách sang `src/SCRedact.mm` và dùng cho **cả NSLog lẫn file log**. Hai mẫu lọc và cách thay giữ nguyên. Đây là thay đổi nhỏ liên quan SC-036 nên có thêm `tests/redact_test.m` để kiểm hồi quy trên CI.
+- Đổi tiêu đề khối dò thành "khong yeu cau tao scene (y dinh, chua do)".
+
+### Mục 4.1 của Codex 02
+- Tách hai trường hợp "thay cửa sổ" và "ngắt vật lý". Teardown nhận thêm tham số `markDead`.
+- Khi thay cửa sổ, chỉ đánh dấu màn hình cũ là đã ngắt nếu nó là một object khác màn hình mới. Nhánh này không còn gỡ đánh dấu.
+
+### Theo dõi, chưa sửa
+- SC-018/024: vòng tham chiếu của transaction.
+- SC-016 và SC-030: chưa nghiệm thu.
 
 ### Kết quả thử trên xe
 Chưa có.

@@ -1,5 +1,6 @@
 #pragma once
 #import <UIKit/UIKit.h>
+#import "SCConnLogic.h"
 
 @class SCAppSlot;
 
@@ -26,6 +27,8 @@
 - (void)start;                         // co the nem NSException
 - (void)layoutInFrame:(CGRect)frame;
 - (id)sceneHandle;
-- (void)tearDown;                      // an toan voi doi tuong dang do; goi nhieu lan khong sao
+// 0.2.5-7.2 (SC-039 B): tra ve ket qua cac buoc THIET YEU (tat Live, dua ve nen, go view).
+// SCStepSkipped neu da teardown truoc do. Buoc phu loi chi ghi log.
+- (SCStepStatus)tearDown;              // an toan voi doi tuong dang do; goi nhieu lan khong sao
 
 @end

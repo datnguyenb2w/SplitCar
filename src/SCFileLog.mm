@@ -15,6 +15,7 @@
 // - Loc UUID va chuoi hex dai. Day KHONG phai co che an danh toan dien (SC-036.6).
 
 #import "common.h"
+#import "SCRedact.h"
 #import <fcntl.h>
 #import <unistd.h>
 #import <errno.h>
@@ -48,20 +49,11 @@ static dispatch_queue_t gQueue = NULL;     // gan MOT lan, truoc khi gAccepting 
 static int gFD = -1;
 static unsigned long long gBytes = 0;
 static BOOL gDisabled = NO;
-static NSRegularExpression *gRedactUUID = nil, *gRedactHex = nil;
 
 #pragma mark - Loc dinh danh (gioi han: khong phai an danh toan dien)
 
-static NSString *SCRedact(NSString *s)
-{
-    if (!s.length || !gRedactUUID || !gRedactHex) return s;
-    @try
-    {
-        NSString *r = [gRedactUUID stringByReplacingMatchesInString:s options:0 range:NSMakeRange(0, s.length) withTemplate:@"<id>"];
-        return [gRedactHex stringByReplacingMatchesInString:r options:0 range:NSMakeRange(0, r.length) withTemplate:@"<id>"];
-    }
-    @catch (NSException *e) { return @"(dong log bi bo do loi khi loc dinh danh)"; }
-}
+// 0.2.5-7.2: dung bo loc chung trong SCRedact.mm (cung hai mau, cung cach thay).
+static NSString *SCRedact(NSString *s) { return SCRedactString(s); }
 
 #pragma mark - Ghi (chi chay tren gQueue)
 
@@ -190,9 +182,7 @@ static void SCOpenOnQueue(NSString *header)
 {
     @try
     {
-        gRedactUUID = [NSRegularExpression regularExpressionWithPattern:@"[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}" options:0 error:nil];
-        gRedactHex = [NSRegularExpression regularExpressionWithPattern:@"[0-9A-Fa-f]{24,}" options:0 error:nil];
-        if (!gRedactUUID || !gRedactHex) { SCFileLogDisable("khong tao duoc bo loc", 0); return; }
+        if (!SCRedactReady()) { SCFileLogDisable("khong tao duoc bo loc", 0); return; }
 
         NSFileManager *fm = [NSFileManager defaultManager];
         NSError *err = nil;

@@ -110,99 +110,73 @@ static NSString *SCBundleIDForScene(id scene)
     return nil;
 }
 
-// SC-028: moi su kien ket noi/ngat co mot so the he. Lenh hen gio cua the he cu bi bo qua,
-// nen cam rut lien tiep chi dan toi MOT lan kiem tra cuoi cung.
-static NSUInteger gConnectionGeneration = 0;
+// SC-039 (0.2.5-7.2): logic quyet dinh ket noi / ngat nam trong src/SCConnLogic.c (C thuan) va duoc
+// kiem bang tests/conn_model.c trong CI. Phan duoi day chi la "the gioi" UIKit cho logic do:
+// quan sat danh sach man hinh, phan loai 3 trang thai, hen gio, va thuc hien hanh dong.
+// - Hai bo dem rieng (ket noi / ngat): thong bao ngat KHONG bao gio huy lich ket noi (Codex 02 A).
+// - So con tro truoc moi truy van; chan doan ghi SAU hanh dong, trong @try rieng (Codex 02 C).
+static SCConn gConn;
 
-// SC-039.1: neu thong bao ket noi co note.object la man hinh xe thi uu tien man hinh do.
-static void SCScheduleCarPlayCheck(double delay, NSString *reason, UIScreen *preferred)
+static int SCWIsListed(void *ctx, SCScreenRef s)
 {
-    NSUInteger gen = ++gConnectionGeneration;
-    __weak UIScreen *weakPreferred = preferred;
+    if (!s) return 0;
+    for (UIScreen *x in [UIScreen screens]) if ((__bridge const void *)x == s) return 1; // chi so con tro
+    return 0;
+}
+static SCTri SCWIsCar(void *ctx, SCScreenRef s) { return s ? SCCarScreenTri((__bridge UIScreen *)s) : SCTriUnknown; }
+static int SCWIsDead(void *ctx, SCScreenRef s) { return s && SCIsDeadScreen((__bridge UIScreen *)s); }
+static int SCWList(void *ctx, SCScreenRef *out, int max)
+{
+    int n = 0;
+    for (UIScreen *x in [UIScreen screens]) { if (n >= max) break; out[n++] = (__bridge const void *)x; }
+    return n;
+}
+static SCScreenRef SCWAttached(void *ctx) { return (__bridge const void *)[SCSplitWindow attachedCarScreen]; }
+static void SCWMark(void *ctx, SCScreenRef s) { SCMarkScreenDisconnected((__bridge UIScreen *)s); }
+static void SCWUnmark(void *ctx, SCScreenRef s) { SCScreenDidConnect((__bridge UIScreen *)s); }
+static void SCWAttach(void *ctx, SCScreenRef s) { [SCSplitWindow carPlayConnectedToScreen:(__bridge UIScreen *)s]; }
+static void SCWTeardown(void *ctx, const char *reason, int markDead) { [SCSplitWindow carPlayDisconnectedWithReason:@(reason) markDead:markDead != 0]; }
+static void SCWMinimize(void *ctx, const char *reason) { [SCSplitWindow carPlayUncertainWithReason:@(reason)]; }
+static void SCWLog(void *ctx, const char *msg) { SCLog(@"[ket noi] %s", msg); }
+static void SCWSchedule(void *ctx, SCTimerKind kind, double delay, unsigned gen, int attempt, SCScreenRef preferred);
+
+static const SCConnWorld *SCWorld(void)
+{
+    static SCConnWorld w = { NULL, SCWIsListed, SCWIsCar, SCWIsDead, SCWList, SCWAttached, SCWMark, SCWUnmark,
+                             SCWSchedule, SCWAttach, SCWTeardown, SCWMinimize, SCWLog };
+    return &w;
+}
+
+static void SCWSchedule(void *ctx, SCTimerKind kind, double delay, unsigned gen, int attempt, SCScreenRef preferred)
+{
+    __weak UIScreen *weakPref = (__bridge UIScreen *)preferred; // het vong doi -> nil, khong de con tro treo
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(delay * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-        if (gen != gConnectionGeneration)
-        {
-            SCLog(@"[ket noi] bo qua kiem tra cu (%@, the he %lu)", reason, (unsigned long)gen);
-            return;
-        }
-        UIScreen *pref = weakPreferred;
-        UIScreen *car = nil;
-        if (pref && SCIsCarScreen(pref) && !SCIsDeadScreen(pref) && [[UIScreen screens] containsObject:pref]) car = pref;
-        else car = SCCarPlayScreen();
-        SCLog(@"[ket noi] kiem tra (%@): man hinh xe %@%@", reason, car ? [NSString stringWithFormat:@"%p", car] : @"KHONG",
-              (car && car == pref) ? @" (tu note.object)" : @"");
-        if (car) [SCSplitWindow carPlayConnectedToScreen:car];
-        else [SCSplitWindow carPlayDisconnectedWithReason:@"kiem tra ket noi: khong co man hinh xe"];
+        UIScreen *pref = weakPref;
+        @try { SCConnOnTimer(&gConn, SCWorld(), kind, gen, attempt, (__bridge const void *)pref); }
+        @catch (NSException *e) { SCLog(@"[ket noi] lich %d loi: %@", (int)kind, e.name); }
     });
 }
 
-// SC-039 (0.2.5-7, sua 0.2.5-7.1 theo Codex 01 / Bo):
-// - Thong bao ngat co note.object DUNG man hinh dang gan -> teardown ngay.
-// - note.object la UIScreen KHONG phai man hinh xe -> man hinh khong lien quan, chi ghi log (SC-039.2).
-// - Con lai: kiem tra 3 lan / 1 giay; khong ket luan duoc -> chi thu nho, theo doi them 60 giay.
-// - Duong xu ly NGAT khong bao gio tao cua so (SC-039.1). Chi duong KET NOI moi tao.
+// Chi dung de GHI LOG, sau khi da hanh dong. Khong doc bounds.
 static NSString *SCScreenDesc(UIScreen *s)
 {
     if (!s) return @"nil";
-    return [NSString stringWithFormat:@"<UIScreen %p xe=%d da_ngat=%d %.0fx%.0f>", s, SCIsCarScreen(s), SCIsDeadScreen(s), s.bounds.size.width, s.bounds.size.height];
+    SCTri t = SCCarScreenTri(s);
+    return [NSString stringWithFormat:@"<UIScreen %p xe=%s da_ngat=%d>", s, t == SCTriYes ? "CO" : (t == SCTriNo ? "KHONG" : "KHONG RO"), SCIsDeadScreen(s)];
 }
 
-static NSString *SCScreensDesc(void)
+static void SCLogScreens(NSString *tag, id object)
 {
-    NSMutableArray *a = [NSMutableArray array];
-    for (UIScreen *s in [UIScreen screens]) [a addObject:SCScreenDesc(s)];
-    return [NSString stringWithFormat:@"%lu man hinh: %@", (unsigned long)a.count, [a componentsJoinedByString:@", "]];
-}
-
-// Tra ve YES neu da ket luan, NO neu chua chac. KHONG tao cua so.
-static BOOL SCEvaluateDisconnect(NSString *tag)
-{
-    UIScreen *attached = [SCSplitWindow attachedCarScreen];
-    BOOL listed = attached && [[UIScreen screens] containsObject:attached];
-    UIScreen *car = SCCarPlayScreen();
-    SCLog(@"[ket noi] %@: dang gan %@ (con trong danh sach: %@), man hinh xe hop le %@; %@",
-          tag, SCScreenDesc(attached), listed ? @"CO" : @"KHONG", SCScreenDesc(car), SCScreensDesc());
-    if (!attached)
+    @try
     {
-        SCLog(@"[ket noi] %@: khong co cua so -> khong lam gi (duong ngat khong tao cua so)", tag);
-        return YES;
+        UIScreen *obj = [object isKindOfClass:[UIScreen class]] ? object : nil;
+        NSMutableArray *a = [NSMutableArray array];
+        for (UIScreen *x in [UIScreen screens]) [a addObject:SCScreenDesc(x)];
+        SCLog(@"[ket noi] %@ (chan doan sau hanh dong): object %@ (lop %s), dang gan %@; %lu man hinh: %@",
+              tag, SCScreenDesc(obj), object ? object_getClassName(object) : "nil", SCScreenDesc([SCSplitWindow attachedCarScreen]),
+              (unsigned long)a.count, [a componentsJoinedByString:@", "]);
     }
-    if (!listed)
-    {
-        [SCSplitWindow carPlayDisconnectedWithReason:@"man hinh xe dang gan khong con trong danh sach"];
-        return YES;
-    }
-    if (!car)
-    {
-        [SCSplitWindow carPlayDisconnectedWithReason:@"khong con man hinh xe hop le"];
-        return YES;
-    }
-    return NO;
-}
-
-static void SCSlowDisconnectWatch(NSUInteger gen, int round)
-{
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(5.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-        if (gen != gConnectionGeneration) return;
-        if (SCEvaluateDisconnect([NSString stringWithFormat:@"theo doi them %d/12", round])) return;
-        if (round < 12) SCSlowDisconnectWatch(gen, round + 1);
-        else SCLog(@"[ket noi] sau 60 giay van khong xac dinh duoc -> giu bong bong thu gon");
-    });
-}
-
-static void SCDisconnectCheck(NSUInteger gen, int attempt)
-{
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-        if (gen != gConnectionGeneration)
-        {
-            SCLog(@"[ket noi] bo qua kiem tra ngat cu (lan %d, the he %lu)", attempt, (unsigned long)gen);
-            return;
-        }
-        if (SCEvaluateDisconnect([NSString stringWithFormat:@"kiem tra ngat %d/3", attempt])) return;
-        if (attempt < 3) { SCDisconnectCheck(gen, attempt + 1); return; }
-        [SCSplitWindow carPlayUncertainWithReason:@"3 lan kiem tra van thay man hinh xe"];
-        SCSlowDisconnectWatch(gen, 1);
-    });
+    @catch (NSException *e) { SCLog(@"[ket noi] %@: khong ghi duoc chan doan (%@)", tag, e.name); }
 }
 
 // ---------------------------------------------------------------- SpringBoard
@@ -217,36 +191,19 @@ static void SCDisconnectCheck(NSUInteger gen, int attempt)
     NSNotificationCenter *nc = [NSNotificationCenter defaultCenter];
     [nc addObserverForName:UIScreenDidConnectNotification object:nil queue:[NSOperationQueue mainQueue] usingBlock:^(NSNotification *note) {
         UIScreen *obj = [note.object isKindOfClass:[UIScreen class]] ? note.object : nil;
-        SCLog(@"[ket noi] thong bao ket noi: object %@ (lop %s)", SCScreenDesc(obj), note.object ? object_getClassName(note.object) : "nil");
-        SCScreenDidConnect(obj); // SC-039.1: chi o day moi bo danh dau da ngat
-        // Doi CarPlay dung giao dien xong roi moi tao bong bong (thu gon, khong tu mo chia doi)
-        SCScheduleCarPlayCheck(3.0, @"man hinh ket noi", SCIsCarScreen(obj) ? obj : nil);
+        @try { SCConnOnConnect(&gConn, SCWorld(), (__bridge const void *)obj); }
+        @catch (NSException *e) { SCLog(@"[ket noi] xu ly ket noi loi: %@", e.name); }
+        SCLogScreens(@"thong bao ket noi", note.object);
     }];
     [nc addObserverForName:UIScreenDidDisconnectNotification object:nil queue:[NSOperationQueue mainQueue] usingBlock:^(NSNotification *note) {
         UIScreen *obj = [note.object isKindOfClass:[UIScreen class]] ? note.object : nil;
-        UIScreen *attached = [SCSplitWindow attachedCarScreen];
-        BOOL objIsCar = SCIsCarScreen(obj);
-        SCLog(@"[ket noi] thong bao ngat: object %@ (lop %s), dang gan %@; %@",
-              SCScreenDesc(obj), note.object ? object_getClassName(note.object) : "nil", SCScreenDesc(attached), SCScreensDesc());
-        if (obj && obj == attached)
-        {
-            ++gConnectionGeneration; // huy moi kiem tra dang cho
-            [SCSplitWindow carPlayDisconnectedWithReason:@"thong bao ngat dung man hinh xe"];
-            return;
-        }
-        if (obj && !objIsCar)
-        {
-            // SC-039.2: man hinh khong lien quan (vd AirPlay). Khong huy kiem tra dang cho, khong thu nho.
-            SCLog(@"[ket noi] man hinh khong phai cua xe -> bo qua");
-            return;
-        }
-        if (objIsCar) SCMarkScreenDisconnected(obj); // man hinh xe khac bao ngat
-        NSUInteger gen = ++gConnectionGeneration;
-        SCDisconnectCheck(gen, 1);
+        @try { SCConnOnDisconnect(&gConn, SCWorld(), (__bridge const void *)obj); }
+        @catch (NSException *e) { SCLog(@"[ket noi] xu ly ngat loi: %@", e.name); }
+        SCLogScreens(@"thong bao ngat", note.object);
     }];
 
     // Truong hop respring khi dang cam CarPlay
-    SCScheduleCarPlayCheck(5.0, @"SpringBoard khoi dong", nil);
+    SCConnOnStartup(&gConn, SCWorld());
 }
 
 %end

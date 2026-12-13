@@ -39,6 +39,19 @@ jobs:
           xcodebuild -version
           echo "Commit dang build: $GITHUB_SHA"
 
+      # 0.2.5-7.2: kiem thu chay TRUOC khi build; that bai -> dung CI (yeu cau cua Bo)
+      - name: Kiem thu mo hinh SC-039 (C thuan, dung chung src/SCConnLogic.c)
+        if: steps.check.outputs.ok == '1' && matrix.package == 'splitcar'
+        run: |
+          cc -std=c11 -Wall -Wextra -Werror -o /tmp/conn_model tests/conn_model.c src/SCConnLogic.c
+          /tmp/conn_model
+
+      - name: Kiem thu hoi quy bo loc log (SC-036, src/SCRedact.mm)
+        if: steps.check.outputs.ok == '1' && matrix.package == 'splitcar'
+        run: |
+          clang++ -fobjc-arc -x objective-c++ -framework Foundation -o /tmp/redact_test tests/redact_test.m src/SCRedact.mm
+          /tmp/redact_test
+
       - name: Cai Theos (phien ban co dinh)
         if: steps.check.outputs.ok == '1'
         run: |

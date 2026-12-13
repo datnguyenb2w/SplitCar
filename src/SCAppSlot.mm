@@ -367,37 +367,41 @@
 
 #pragma mark - Teardown (SC-017, SC-018: tung buoc doc lap, an toan voi doi tuong dang do)
 
-- (void)tearDown
+- (SCStepStatus)tearDown
 {
-    if (self.tornDown) return;
+    if (self.tornDown) return SCStepSkipped;
     self.tornDown = YES;
     SCLog(@"[slot] giai phong %@", self.bundleID);
+    // SC-039 B: theo doi ket qua cac buoc THIET YEU (4: tat Live, 6: dua ve nen, 7: go view)
+    BOOL essentialThrew = NO, requested = NO;
+    int warnings = 0;
 
-    // 1. Dung moi bo theo doi
-    [self stopLivenessTimer];
-    @try { objcInvokeV(self.sceneMonitor, @"invalidate"); } @catch (NSException *e) {}
+    // 1. Dung moi bo theo doi (phu)
+    @try { [self stopLivenessTimer]; } @catch (NSException *e) { warnings++; }
+    @try { objcInvokeV(self.sceneMonitor, @"invalidate"); } @catch (NSException *e) { warnings++; }
     self.sceneMonitor = nil;
 
-    // 2. Bo ep huong xoay trong app
+    // 2. Bo ep huong xoay trong app (phu)
     @try
     {
         [[objc_getClass("NSDistributedNotificationCenter") defaultCenter] postNotificationName:SC_ORIENTATION_NOTIFICATION object:self.bundleID userInfo:@{@"orientation": @(-1)}];
     }
-    @catch (NSException *e) {}
+    @catch (NSException *e) { warnings++; }
 
     // 3. Bo khoi danh sach host TRUOC khi dua ve nen (de hook FBScene khong giu lai)
-    if (self.addedToHostedSet) [SCHostedBundleIDs() removeObject:self.bundleID];
+    @try { if (self.addedToHostedSet) [SCHostedBundleIDs() removeObject:self.bundleID]; } @catch (NSException *e) { warnings++; }
 
-    id currentSceneHandle = [self sceneHandle];
+    id currentSceneHandle = nil;
+    @try { currentSceneHandle = [self sceneHandle]; } @catch (NSException *e) { warnings++; }
 
-    // 4. Tat che do hien thi cua view controller
+    // 4. Tat che do hien thi cua view controller (THIET YEU)
     if (self.appViewController)
     {
-        @try { ((void (*)(id, SEL, long long))objc_msgSend)(self.appViewController, NSSelectorFromString(@"_setCurrentMode:"), 0); }
-        @catch (NSException *e) { SCLog(@"teardown buoc 4 loi: %@", e); }
+        @try { ((void (*)(id, SEL, long long))objc_msgSend)(self.appViewController, NSSelectorFromString(@"_setCurrentMode:"), 0); requested = YES; }
+        @catch (NSException *e) { essentialThrew = YES; SCLog(@"teardown buoc 4 loi: %@", e.name); }
     }
 
-    // 5. Tra man hinh iPhone ve noi dung song (bo placeholder)
+    // 5. Tra man hinh iPhone ve noi dung song (bo placeholder) (phu)
     if (currentSceneHandle)
     {
         @try
@@ -411,10 +415,10 @@
                     ((void (*)(id, SEL, long long, id, id))objc_msgSend)(appSceneView, NSSelectorFromString(@"setDisplayMode:animationFactory:completion:"), 4, nil, nil);
             }
         }
-        @catch (NSException *e) { SCLog(@"teardown buoc 5 loi: %@", e); }
+        @catch (NSException *e) { warnings++; SCLog(@"teardown buoc 5 loi: %@", e.name); }
     }
 
-    // 6. LUON thu dua app ve nen neu no khong dang mo tren iPhone
+    // 6. LUON thu dua app ve nen neu no khong dang mo tren iPhone (THIET YEU; chi "da gui yeu cau")
     if (currentSceneHandle)
     {
         @try
@@ -430,15 +434,26 @@
                     ((void (*)(id, SEL, BOOL))objc_msgSend)(settings, NSSelectorFromString(@"setBackgrounded:"), YES);
                     ((void (*)(id, SEL, BOOL))objc_msgSend)(settings, NSSelectorFromString(@"setForeground:"), NO);
                     ((void (*)(id, SEL, id, id, id))objc_msgSend)(appScene, NSSelectorFromString(@"updateSettings:withTransitionContext:completion:"), settings, nil, nil);
-                    SCLog(@"[slot] %@: da dua ve nen", self.bundleID);
+                    requested = YES;
+                    SCLog(@"[slot] %@: da gui yeu cau dua ve nen", self.bundleID);
                 }
             }
         }
-        @catch (NSException *e) { SCLog(@"teardown buoc 6 loi: %@", e); }
+        @catch (NSException *e) { essentialThrew = YES; SCLog(@"teardown buoc 6 loi: %@", e.name); }
     }
 
-    // 7. Go view
-    [self.containerView removeFromSuperview];
+    // 7. Go view (THIET YEU; kiem tra lai sau khi go)
+    BOOL viewRemoved = NO;
+    @try { [self.containerView removeFromSuperview]; viewRemoved = (self.containerView.superview == nil); }
+    @catch (NSException *e) { essentialThrew = YES; SCLog(@"teardown buoc 7 loi: %@", e.name); }
+
+    SCStepStatus st;
+    if (essentialThrew) st = SCStepThrew;
+    else if (!viewRemoved) st = SCStepUnverified;
+    else if (requested) st = SCStepRequested;
+    else st = SCStepVerified;
+    SCLog(@"[slot] %@: teardown %s, %d canh bao phu", self.bundleID, SCStepStatusName(st), warnings);
+    return st;
 }
 
 - (void)dealloc

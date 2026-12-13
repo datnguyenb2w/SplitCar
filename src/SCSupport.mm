@@ -1,4 +1,5 @@
 #import "common.h"
+#import "SCRedact.h"
 
 #pragma mark - SC-029: log co gioi han
 
@@ -251,7 +252,14 @@ static id SCGetObj(id o, NSString *sel, NSMutableArray *skips)
     return SCSigOK(o, sel, @"@@:", skips) ? objcInvoke(o, sel) : nil;
 }
 
-static NSString *SCStr(id o) { return o ? [NSString stringWithFormat:@"%@", o] : @"nil"; }
+// SC-038.3 (0.2.5-7.2): chi ghi NSString <= 120 ky tu; khong bao gio ghi mo ta tuy y cua doi tuong
+static NSString *SCStr(id o)
+{
+    if (!o) return @"nil";
+    if (![o isKindOfClass:[NSString class]]) return @"<khong phai chuoi>";
+    NSString *str = o;
+    return str.length > 120 ? @"<qua dai>" : str;
+}
 static NSString *SCCmp(id a, id b)
 {
     if (!a || !b) return @"KHONG RO";
@@ -271,7 +279,7 @@ static void SCDryRunOne(id manager, SEL sel, id app, NSString *label, NSMutableA
         NSString *bid = SCGetObj(app, @"bundleIdentifier", skips);
         NSString *running = SCSigOK(app, @"isRunning", @"B@:", skips) ? (objcInvokeT(app, @"isRunning", BOOL) ? @"CO" : @"KHONG") : @"KHONG RO";
         NSNumber *pid = SCGetPid(SCGetObj(app, @"processState", skips), skips);
-        [lines addObject:[NSString stringWithFormat:@"  [%@] %@ dang chay=%@ pid=%@", label, SCStr(bid), running, SCStr(pid)]];
+        [lines addObject:[NSString stringWithFormat:@"  [%@] %@ dang chay=%@ co pid=%@", label, SCStr(bid), running, pid ? @"CO" : @"KHONG RO"]];
 
         id identity = ((id (*)(id, SEL, id, BOOL, id))objc_msgSend)(manager, sel, app, NO, UIWindowSceneSessionRoleApplication);
         if (!identity) { [lines addObject:@"    identity = nil"]; }
@@ -288,9 +296,9 @@ static void SCDryRunOne(id manager, SEL sel, id app, NSString *label, NSMutableA
             id cp = SCGetObj(scene, @"clientProcess", skips);
             NSString *cpBid = SCGetObj(cp, @"bundleIdentifier", skips);
             NSNumber *cpPid = SCGetPid(cp, skips);
-            [lines addObject:[NSString stringWithFormat:@"    handle lop=%s app=%@; scene lop=%s identifier=%@; client=%@ pid=%@",
+            [lines addObject:[NSString stringWithFormat:@"    handle lop=%s app=%@; scene lop=%s identifier=%@; client=%@ co pid=%@",
                               handle ? object_getClassName(handle) : "nil", SCStr(hBid), scene ? object_getClassName(scene) : "nil",
-                              SCStr(sIdent), SCStr(cpBid), SCStr(cpPid)]];
+                              SCStr(sIdent), SCStr(cpBid), cpPid ? @"CO" : @"KHONG RO"]];
             [lines addObject:[NSString stringWithFormat:@"    doi chieu: (1) identifier scene %@ (2) bundle handle %@ (3) bundle client %@ (4) pid %@",
                               SCCmp(ident, sIdent), SCCmp(bid, hBid), SCCmp(bid, cpBid), SCCmp(pid, cpPid)]];
         }
@@ -301,7 +309,6 @@ static void SCDryRunOne(id manager, SEL sel, id app, NSString *label, NSMutableA
 
 void SCSceneIdentityDryRun(void)
 {
-    CFAbsoluteTime t0 = CFAbsoluteTimeGetCurrent();
     NSMutableArray<NSString *> *lines = [NSMutableArray array];
     NSMutableArray *skips = [NSMutableArray array];
     @try
@@ -356,10 +363,9 @@ void SCSceneIdentityDryRun(void)
         [lines addObject:[NSString stringWithFormat:@"  KHONG RO, khong goi: %@", [uniq.array componentsJoinedByString:@"; "]]];
     }
 
-    double ms = (CFAbsoluteTimeGetCurrent() - t0) * 1000.0;
-    [lines addObject:[NSString stringWithFormat:@"  thoi gian: %.1f ms%@", ms, ms > 100.0 ? @" (VUOT moc canh bao 100 ms)" : @""]];
-    NSString *block = [NSString stringWithFormat:@"[SplitCar] SC-038 DO KHO (chi doc, createPrimaryIfRequired:NO, khong mo khoa, khong tao scene; ket qua chi de tham khao):\n%@",
+    NSString *block = [NSString stringWithFormat:@"[SplitCar] SC-038 DO KHO (chi doc, createPrimaryIfRequired:NO, khong mo khoa, khong yeu cau tao scene (y dinh, chua do); ket qua chi de tham khao):\n%@",
                        [lines componentsJoinedByString:@"\n"]];
+    block = SCRedactString(block); // SC-038.3: loc TRUOC ca hai kenh
     NSLog(@"%@", block);
     SCFileLogWrite(block);
 }

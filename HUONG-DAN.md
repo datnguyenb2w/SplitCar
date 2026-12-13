@@ -70,7 +70,7 @@ CarBridge, CarPlayEnable, SidePlay cũng đưa app lên CarPlay và can thiệp 
 - Thiếu `_layoutStateManager`: không gắn được `FBSceneMonitor`; việc phát hiện app bị tắt dựa vào bộ kiểm tra mỗi 3 giây.
 - Từ 0.2.5-6: khi thiếu hàm lõi, file log có thêm một khối `CHAN DOAN SC-038` liệt kê các hàm liên quan (chỉ đọc tên, không gọi). Gửi khối này cho Claude.
 
-## Kịch bản thử 0.2.5-7.1 (chỉ khi xe đỗ; KHÔNG thử 0.2.5-7)
+## Kịch bản thử 0.2.5-7.2 (chỉ khi xe đỗ; KHÔNG thử 0.2.5-7 / 0.2.5-7.1)
 Trước khi thử: dùng Choicy tắt SidePlay2 trong SpringBoard, CarPlay và CarPlayTemplateUIHost.
 
 | Mã | Thao tác | Cần gửi |
@@ -80,7 +80,7 @@ Trước khi thử: dùng Choicy tắt SidePlay2 trong SpringBoard, CarPlay và 
 | T4 | Rút cáp, chờ 5 giây, cắm lại. **Lặp lại 5 lần**, quay video cả màn hình xe lẫn tay rút cáp. Thêm 1 lần: rút cáp rồi chờ đủ 70 giây mới cắm lại. | video và log |
 | T5 | Nhờ người gọi FaceTime âm thanh (máy chỉ dùng sim data) khi CarPlay đang kết nối. Ghi rõ app gọi. | log |
 
-Khi đọc log T4, tìm các dòng `[ket noi] thong bao ngat`, `kiem tra ngat`, `[window] ngat ket noi (...) -> teardown` hoặc `KHONG CHAC da ngat`. Mỗi cửa sổ có số `#n`: đếm số dòng `tao`, `teardown HOAN TAT` và `dealloc` qua các lần rút cắm. Cắm lại thì chỉ có bong bóng hiện lên, chia đôi không tự mở. Nếu có crash, gửi kèm `SpringBoard-*.ips`.
+Khi đọc log T4, tìm các dòng `[ket noi]` (thông báo, kiểm tra, chẩn đoán sau hành động) và `[window] #n ...`. Mỗi cửa sổ có số `#n`. Đếm số dòng `tao`, `BAT DAU teardown`, `teardown: HOAN TAT` / `CHUA HOAN TAT` (kèm trạng thái từng bước) và `dealloc` qua các lần rút cắm. Cắm lại thì chỉ có bong bóng hiện lên, chia đôi không tự mở. Có crash thì gửi kèm `SpringBoard-*.ips`.
 
 ## Lấy log bằng Filza (từ 0.2.5-4)
 - Thư mục: `/var/mobile/Library/Logs/SplitCar/`. File `splitcar-<ngày giờ>-<PID>.log`, mỗi lần SpringBoard khởi động một file mới (tên không trùng).
