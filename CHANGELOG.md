@@ -109,3 +109,17 @@ Vẫn **chưa thử trên máy thật, chưa phát hành**.
 - **SC-025** (đồng ý, giới hạn): kiểm tra chữ ký dựa trên type encoding của runtime. Encoding không mô tả đủ mọi chi tiết ABI (bố cục struct lồng, kiểu của block…), nên **đây không phải bộ xác minh ABI hoàn chỉnh**. Chỉ thử trên máy thật mới xác nhận được.
 - **SC-024** (đồng ý, giới hạn): completion không đọc tham số, giảm rủi ro, nhưng **chữ ký thật chưa được xác minh**.
 - **SC-016, SC-030:** vẫn mở, chưa nghiệm thu an toàn.
+
+## 0.2.5-4 (Claude, 2026-12-13): SC-036 ghi log ra file
+Thiết kế đã được Bơ chấp thuận có điều kiện, chủ dự án duyệt. **Phạm vi duy nhất là SC-036**: không đổi hook, giao diện, cách host app hay cơ chế an toàn. Chưa thử trên máy thật; bản kiểm thử, không phải bản phát hành.
+- File mới `src/SCFileLog.mm`. Chỉ SpringBoard bật (`SCFileLogStart` gọi đầu `%ctor`, kể cả ở chế độ an toàn); ở process khác `SCFileLogWrite` không làm gì.
+- `/var/mobile/Library/Logs/SplitCar/splitcar-<ngày giờ>.log`; tối đa **5 file × 2 MB**. Xoay vòng **chỉ** xoá `splitcar-*.log`, không đụng `probe-*.log` / `.dumped-*` (yêu cầu 1, 2).
+- Ghi bằng `open`/`write`/`close` của POSIX, kiểm tra mã trả về, xử lý ghi thiếu và `EINTR`. Lỗi mở, ghi, ghi 0 byte, đóng hoặc vượt 2 MB thì **tắt ghi file cho hết lần chạy**, không thử lại (yêu cầu 3, 4).
+- Hàng đợi nối tiếp riêng, **tối đa 256 dòng chờ**; vượt thì bỏ dòng và ghi số dòng bị bỏ. Không ghi hay flush trên main thread (yêu cầu 5, 6).
+- Ghi thẳng bằng `write(2)`, không đệm trong process. Crash đột ngột có thể mất các dòng **còn trong hàng đợi**. Đã ghi trong HUONG-DAN (yêu cầu 7).
+- Giữ nguyên giới hạn SC-029: ~20 dòng/giây, 5000 dòng mỗi lần chạy. Chỉ những dòng qua được giới hạn mới ghi file.
+- Chế độ an toàn: vẫn ghi file, không bật hook hay giao diện (yêu cầu 8).
+- Header: định dạng log (1), phiên bản, commit, model máy, iOS + build, PID, Session ID (UUID ngẫu nhiên mỗi lần chạy), safeMode và các công tắc (yêu cầu 9).
+- Lọc định danh: UUID và chuỗi hex ≥ 24 ký tự (ví dụ thư mục preboot của Dopamine) được thay bằng `<id>` trong mọi dòng, kể cả nội dung ngoại lệ. Header không có UDID, serial hay tên máy (yêu cầu 10).
+- `Makefile` nhúng `SC_VERSION` (đọc từ `control`) và `SC_COMMIT` (`git describe --always --dirty --abbrev=12`). Không có git thì ghi `unknown`. Build có thay đổi chưa commit sẽ mang hậu tố `-dirty` (yêu cầu 11).
+- Công tắc mới `fileLog` (mặc định BẬT). Cập nhật `control`, `Makefile`, HUONG-DAN (yêu cầu 12).

@@ -63,6 +63,16 @@ File: `/var/mobile/Library/Preferences/vn.splitcar.plist` (mở bằng Filza; fi
 ## Xung đột với tweak khác
 CarBridge, CarPlayEnable, SidePlay cũng đưa app lên CarPlay và can thiệp cùng chỗ với SplitCar. Khi thử SplitCar, nên **tắt các tweak đó** (gỡ tạm, hoặc dùng Choicy để tắt chúng trong SpringBoard). Từ 0.2.5: CarBridge là cấu hình dự kiến nên chỉ ghi log. SidePlay/CarPlayEnable thì hiện cảnh báo đỏ một lần mỗi phiên. Không mở cùng một app ở CarBridge (hoặc CarPlay gốc) và SplitCar cùng lúc.
 
+## Lấy log bằng Filza (từ 0.2.5-4)
+- Thư mục: `/var/mobile/Library/Logs/SplitCar/`. File `splitcar-<ngày giờ>.log`, mỗi lần SpringBoard khởi động một file mới.
+- Giữ tối đa 5 file × 2 MB, tự xoá file `splitcar-*.log` cũ nhất. **Không đụng** tới `probe-*.log` hay file `.dumped-*` trong cùng thư mục.
+- Dòng đầu file ghi phiên bản, commit, model máy, iOS, PID, Session ID và trạng thái các công tắc. Không ghi UDID, serial hay tên máy. Chuỗi định danh dài (UUID, mã hex) được thay bằng `<id>`.
+- Vẫn ghi khi ở chế độ an toàn, để biết lý do.
+- Ghi lỗi (hết dung lượng, mất quyền) thì tắt ghi file cho tới lần khởi động sau; log hệ thống vẫn chạy bình thường.
+- Nếu SpringBoard crash đột ngột, **vài dòng cuối có thể bị mất** vì ghi bất đồng bộ.
+- Tắt: đặt `fileLog = NO` trong `vn.splitcar.plist` rồi respring.
+- Trước khi gửi log, anh nên lướt qua một lượt.
+
 ## Đọc log
 Tìm các dòng `[SplitCar]`: `TU KIEM …` (API), `Hook …` / `BO QUA hook …` (hook nào chạy được), `[ket noi] …` (cắm/rút), `[window] …`, `[slot] …` (tạo, cập nhật, giải phóng, kiểm tra app còn sống), `[cuoc goi] …`. Log giới hạn tần suất khoảng 20 dòng mỗi giây và tối đa 5000 dòng mỗi lần chạy. SplitCar không ghi file log riêng; log nằm trong hệ thống log của iOS, dung lượng do iOS quản lý.
 

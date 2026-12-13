@@ -343,6 +343,10 @@ static void SCInstallLockHook(void)
 {
     if (![[[NSBundle mainBundle] bundleIdentifier] isEqualToString:@"com.apple.springboard"]) return;
 
+    // SC-036: bat file log dau tien (ke ca che do an toan) de ghi duoc ca ly do vao che do an toan.
+    // Chi ghi log; khong kich hoat hook hay giao dien.
+    SCFileLogStart();
+
     SCCrashGuard();
     SCCheckPreviousSession();
 

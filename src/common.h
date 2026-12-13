@@ -53,9 +53,14 @@ NSMutableSet *SCHostedBundleIDs(void);
 #define kSCHookRotationGuard @"hookRotationGuard"  // chong crash khi iPhone nam ngua (mac dinh BAT)
 #define kSCHookPlaceholder   @"hookPlaceholder"    // chu "Dang chay tren man hinh xe" tren iPhone (mac dinh BAT)
 #define kSCHookCallMinimize  @"hookCallMinimize"   // tu thu nho khi co cuoc goi (mac dinh BAT) (SC-016)
+#define kSCFileLog           @"fileLog"            // SC-036: ghi log ra file (mac dinh BAT trong giai doan kiem thu)
 #define kSCSafeMode          @"safeMode"           // tu bat khi crash lien tiep; SplitCar khong hook gi trong SpringBoard. Dat NO de bat lai
 
 BOOL SCHookEnabled(NSString *key);
+
+// SC-036: ghi log ra file (chi SpringBoard goi SCFileLogStart; o process khac SCFileLogWrite khong lam gi)
+void SCFileLogStart(void);
+void SCFileLogWrite(NSString *line);
 BOOL SCSafeMode(void);
 
 // SC-026: danh dau phien chia doi (de phat hien phien ket thuc bat thuong)

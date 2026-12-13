@@ -19,13 +19,20 @@ void SCLogImpl(NSString *fmt, ...)
         if (++total > kMaxPerProcess)
         {
             capped = YES;
-            NSLog(@"[SplitCar] (da dat gioi han %ld dong log cho lan chay nay; ngung ghi log)", kMaxPerProcess);
+            NSString *note = [NSString stringWithFormat:@"[SplitCar] (da dat gioi han %ld dong log cho lan chay nay; ngung ghi log)", kMaxPerProcess];
+            NSLog(@"%@", note);
+            SCFileLogWrite(note);
             return;
         }
         double now = CFAbsoluteTimeGetCurrent();
         if (now - windowStart >= 1.0)
         {
-            if (dropped > 0) NSLog(@"[SplitCar] (bo qua %d dong log trong 1 giay de han che tan suat)", dropped);
+            if (dropped > 0)
+            {
+                NSString *note = [NSString stringWithFormat:@"[SplitCar] (bo qua %d dong log trong 1 giay de han che tan suat)", dropped];
+                NSLog(@"%@", note);
+                SCFileLogWrite(note);
+            }
             windowStart = now; count = 0; dropped = 0;
         }
         if (++count > kMaxPerSecond) { dropped++; total--; return; }
@@ -36,6 +43,7 @@ void SCLogImpl(NSString *fmt, ...)
     NSString *msg = [[NSString alloc] initWithFormat:fmt arguments:ap];
     va_end(ap);
     NSLog(@"%@", msg);
+    SCFileLogWrite(msg); // SC-036: cung dong da qua gioi han tan suat/tong o tren
 }
 
 #pragma mark - SC-025: kiem tra chu ky ham
