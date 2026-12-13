@@ -136,6 +136,9 @@ static unsigned SCWSession(void *ctx) { return (unsigned)[SCSplitWindow attached
 static int SCWShown(void *ctx) { return [SCSplitWindow attachedShown] ? 1 : 0; }
 static void SCWMark(void *ctx, SCScreenRef s) { SCMarkScreenDisconnected((__bridge UIScreen *)s); }
 static void SCWUnmark(void *ctx, SCScreenRef s) { SCScreenDidConnect((__bridge UIScreen *)s); }
+static int SCWIsSusp(void *ctx, SCScreenRef s) { return s && SCIsSuspectScreen((__bridge UIScreen *)s); }
+static void SCWMarkSusp(void *ctx, SCScreenRef s) { SCMarkScreenSuspect((__bridge UIScreen *)s); }
+static void SCWUnmarkSusp(void *ctx, SCScreenRef s) { SCUnmarkScreenSuspect((__bridge UIScreen *)s); }
 static void SCWAttach(void *ctx, SCScreenRef s) { [SCSplitWindow carPlayConnectedToScreen:(__bridge UIScreen *)s]; }
 static void SCWTeardown(void *ctx, const char *reason, int markDead) { [SCSplitWindow carPlayDisconnectedWithReason:@(reason) markDead:markDead != 0]; }
 static void SCWMinimize(void *ctx, const char *reason) { [SCSplitWindow carPlayUncertainWithReason:@(reason)]; }
@@ -144,7 +147,7 @@ static void SCWSchedule(void *ctx, SCTimerKind kind, double delay, unsigned gen,
 
 static const SCConnWorld *SCWorld(void)
 {
-    static SCConnWorld w = { NULL, SCWIsListed, SCWIsCar, SCWIsDead, SCWList, SCWAttached, SCWSession, SCWShown, SCWMark, SCWUnmark,
+    static SCConnWorld w = { NULL, SCWIsListed, SCWIsCar, SCWIsDead, SCWList, SCWAttached, SCWSession, SCWShown, SCWMark, SCWUnmark, SCWIsSusp, SCWMarkSusp, SCWUnmarkSusp,
                              SCWSchedule, SCWAttach, SCWTeardown, SCWMinimize, SCWLog };
     return &w;
 }
@@ -164,7 +167,7 @@ static NSString *SCScreenDesc(UIScreen *s)
 {
     if (!s) return @"nil";
     SCTri t = SCCarScreenTri(s);
-    return [NSString stringWithFormat:@"<UIScreen %p xe=%s da_ngat=%d>", s, t == SCTriYes ? "CO" : (t == SCTriNo ? "KHONG" : "KHONG RO"), SCIsDeadScreen(s)];
+    return [NSString stringWithFormat:@"<UIScreen %p xe=%s da_ngat=%d nghi_ngo=%d>", s, t == SCTriYes ? "CO" : (t == SCTriNo ? "KHONG" : "KHONG RO"), SCIsDeadScreen(s), SCIsSuspectScreen(s)];
 }
 
 static void SCLogScreens(NSString *tag, id object)

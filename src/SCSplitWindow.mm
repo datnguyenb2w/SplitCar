@@ -11,6 +11,9 @@ static BOOL gOverlayUnsafe = NO;
 // 0.2.5-7.3 (Codex 03 3.5 / Bo): co loi THIET YEU khi don app trong tien trinh nay -> khong xoa co phien SC-026
 // cho toi lan respring sau (phien moi khong xoa bang chung cua phien truoc).
 static BOOL gUnresolvedEssential = NO;
+// 0.2.5-7.4 (Codex 04 / Bo): cua so DANG DUNG; de khoi catch van don duoc neu ngoai le thoat ra giua chung.
+// Luon duoc xoa trong @finally cua carPlayConnectedToScreen:.
+static SCSplitWindow *gBuilding = nil;
 
 static void SCNoteSlotResult(SCStepStatus st, NSString *where)
 {
@@ -56,6 +59,29 @@ SCTri SCCarScreenTri(UIScreen *screen)
 BOOL SCIsCarScreen(UIScreen *screen) { return SCCarScreenTri(screen) == SCTriYes; }
 
 BOOL SCIsDeadScreen(UIScreen *screen) { return screen && [SCDeadScreens() containsObject:screen]; }
+
+// 0.2.5-7.4 (fail-closed): man hinh BI NGHI NGO sau thong bao ngat mo ho. Tham chieu yeu, so theo con tro.
+// Chi go khi co thong bao ket noi dung object do.
+static NSHashTable *SCSuspectScreens(void)
+{
+    static NSHashTable *t;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ t = [NSHashTable hashTableWithOptions:NSPointerFunctionsWeakMemory | NSPointerFunctionsObjectPointerPersonality]; });
+    return t;
+}
+BOOL SCIsSuspectScreen(UIScreen *screen) { return screen && [SCSuspectScreens() containsObject:screen]; }
+void SCMarkScreenSuspect(UIScreen *screen)
+{
+    if (!screen || SCIsSuspectScreen(screen)) return;
+    [SCSuspectScreens() addObject:screen];
+    SCLog(@"[ket noi] nghi ngo man hinh %p (ngat mo ho)", screen);
+}
+void SCUnmarkScreenSuspect(UIScreen *screen)
+{
+    if (!SCIsSuspectScreen(screen)) return;
+    [SCSuspectScreens() removeObject:screen];
+    SCLog(@"[ket noi] bo nghi ngo man hinh %p (co thong bao ket noi dung man hinh nay)", screen);
+}
 
 void SCMarkScreenDisconnected(UIScreen *screen)
 {
@@ -135,7 +161,8 @@ typedef NS_ENUM(NSInteger, SCSide) { SCSideLeft = 0, SCSideRight = 1 };
 @property (nonatomic, strong) UIScreen *carScreen;
 @property (nonatomic) BOOL dryRunDone; // SC-038 do kho: mot lan moi cua so
 @property (nonatomic) NSUInteger windowID; // SC-039.3
-@property (nonatomic) BOOL ready; // 0.2.5-7.3: da xac minh thu gon, duoc cong bo
+@property (nonatomic) BOOL ready; // 0.2.5-7.3: da xac minh thu gon
+@property (nonatomic) CGRect collapsedFrame; // 0.2.5-7.4: khung bong bong muc tieu, de kiem tra sau khi hien
 @property (nonatomic, strong) id callObserver;
 @property (nonatomic) BOOL warnedConflicts;
 @property (nonatomic, copy) NSString *blockedReason; // SC-032/SC-035: khac nil -> khong cho mo chia doi
@@ -170,22 +197,57 @@ typedef NS_ENUM(NSInteger, SCSide) { SCSideLeft = 0, SCSideRight = 1 };
         SCLog(@"[window] thay cua so (%@)", other ? @"man hinh khac" : @"cung man hinh, cua so dang an");
         [self carPlayDisconnectedWithReason:@"thay cua so" markDead:other];
     }
+    // 0.2.5-7.4: hai pha. init (dung + thu gon, KHONG hien) -> publish (hien + kiem tra lai sau khi hien).
+    // Chi cong bo (gShared) khi CA HAI pha dat. Moi duong loi deu don co kiem tra; gBuilding xoa trong @finally.
+    SCSplitWindow *w = nil;
     @try
     {
-        SCSplitWindow *w = [[SCSplitWindow alloc] initWithScreen:screen];
-        // 0.2.5-7.3 (Codex 03 3.1): chi cong bo cua so da xac minh thu gon
-        if (w.ready) gShared = w;
+        w = [[SCSplitWindow alloc] initWithScreen:screen];
+        if (w.ready && [w publish]) gShared = w;
         else
         {
-            SCLog(@"[window] #%lu KHONG cong bo: chua xac minh thu gon an toan", (unsigned long)w.windowID);
+            SCLog(@"[window] #%lu KHONG cong bo: chua xac minh thu gon / hien an toan", (unsigned long)w.windowID);
             [w releaseUnpublished];
         }
     }
     @catch (NSException *e)
     {
-        SCLog(@"Khong tao duoc cua so CarPlay: %@", e);
-        gShared = nil;
+        SCLog(@"[window] ngoai le khi dung/hien cua so: %@", e.name);
+        SCSplitWindow *b = w ?: gBuilding;
+        @try { [b releaseUnpublished]; } @catch (NSException *e2) {}
+        SCMarkOverlayUnsafe(@"ngoai le khi dung/hien cua so");
+        if (gShared == b) gShared = nil;
     }
+    @finally
+    {
+        gBuilding = nil;
+    }
+}
+
+// 0.2.5-7.4 (Codex 04 / Bo): hien cua so roi KIEM TRA LAI: dang hien, rootView an, khung dung 56x56 o vi tri bong bong.
+// Khong dat -> an co kiem tra, danh dau lop phu khong an toan, khong cong bo.
+- (BOOL)publish
+{
+    @try { self.window.hidden = NO; }
+    @catch (NSException *e)
+    {
+        SCLog(@"[window] #%lu hien cua so loi: %@", (unsigned long)self.windowID, e.name);
+        [self hideVerified:@"hien loi"];
+        SCMarkOverlayUnsafe(@"hien cua so loi");
+        return NO;
+    }
+    BOOL ok = NO;
+    @try { ok = !self.window.hidden && self.rootView.hidden && CGRectEqualToRect(self.window.frame, self.collapsedFrame); }
+    @catch (NSException *e) { ok = NO; }
+    if (!ok)
+    {
+        SCLog(@"[window] #%lu sau khi hien KHONG dung trang thai thu gon", (unsigned long)self.windowID);
+        [self hideVerified:@"sau khi hien khong dat"];
+        SCMarkOverlayUnsafe(@"sau khi hien khong dat");
+        return NO;
+    }
+    SCLog(@"[window] #%lu san sang (bong bong 56x56, da kiem tra SAU KHI HIEN)", (unsigned long)self.windowID);
+    return YES;
 }
 
 + (UIScreen *)attachedCarScreen { return gShared.carScreen; }
@@ -279,18 +341,15 @@ static void SCLogSteps(NSUInteger wid, const char *what, const SCStep *steps, in
         _prefs = [[NSUserDefaults alloc] initWithSuiteName:SC_PREFS_SUITE];
         _carScreen = screen;
         _windowID = ++gWindowSeq;
+        gBuilding = self;
         SCLog(@"[window] #%lu tao tren man hinh %p", (unsigned long)_windowID, screen);
         [self createWindow];
         [self buildUI];
         [self setupCallObserver];
         [self evaluateBlockedState];
-        // 0.2.5-7.3 (Codex 03 3.1): chi hien cua so khi da XAC MINH thu gon; khong thi giu an, khong cong bo
-        if ([self collapse])
-        {
-            self.window.hidden = NO;
-            _ready = YES;
-            SCLog(@"[window] #%lu san sang (bong bong thu gon, da kiem tra)", (unsigned long)_windowID);
-        }
+        // 0.2.5-7.3/7.4: thu gon (chua hien). Viec hien la pha rieng (publish), co kiem tra lai sau khi hien.
+        _ready = [self collapse];
+        if (!_ready) SCLog(@"[window] #%lu thu gon khong xac minh duoc -> se khong hien", (unsigned long)_windowID);
     }
     return self;
 }
@@ -627,6 +686,7 @@ static void SCLogSteps(NSUInteger wid, const char *what, const SCStep *steps, in
     {
         // Thu cua so lai bang bong bong -> cham ra ngoai se toi giao dien CarPlay goc
         CGRect target = CGRectMake(self.fullFrame.origin.x + self.bubbleOrigin.x, self.fullFrame.origin.y + self.bubbleOrigin.y, 56, 56);
+        self.collapsedFrame = target;
         self.window.frame = target;
         steps[4].status = CGRectEqualToRect(self.window.frame, target) ? SCStepVerified : SCStepUnverified;
     }

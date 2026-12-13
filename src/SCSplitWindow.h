@@ -6,6 +6,9 @@ UIScreen *SCCarPlayScreen(void);            // man hinh xe dau tien CHUA bi danh
 SCTri SCCarScreenTri(UIScreen *screen);      // SC-039 C: CO / KHONG / KHONG RO
 BOOL SCIsCarScreen(UIScreen *screen);        // = SCCarScreenTri == CO
 BOOL SCIsDeadScreen(UIScreen *screen);        // SC-039.1
+BOOL SCIsSuspectScreen(UIScreen *screen);     // 0.2.5-7.4 fail-closed
+void SCMarkScreenSuspect(UIScreen *screen);
+void SCUnmarkScreenSuspect(UIScreen *screen);
 void SCMarkScreenDisconnected(UIScreen *screen);
 void SCScreenDidConnect(UIScreen *screen);
 

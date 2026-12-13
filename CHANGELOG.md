@@ -389,3 +389,77 @@ Phạm vi:
 
 ### Kết quả thử trên xe
 Chưa có.
+
+## 0.2.5-7.4 (Claude, 2026-12-13): fail-closed theo rà soát Codex số 04
+Căn cứ: Codex 04 (commit `22f9157`), phản hồi Claude, Bơ chấp thuận phạm vi kèm điều kiện, chủ dự án duyệt.
+
+**Phạm vi:** đóng băng chức năng, bong bóng vẫn khoá. Nguồn Sileo vẫn ở 0.2.5-6.
+
+**Chính sách (Bơ):** khi trạng thái kết nối chưa xác định, ưu tiên CarPlay gốc. Chấp nhận bong bóng hiện chậm hoặc không hiện.
+- Không bị nghi ngờ không có nghĩa là đã xác minh kết nối.
+- Màn hình có trong danh sách và được phân loại là xe vẫn **không** đủ làm bằng chứng.
+
+### SC-039, mục 2.1 (P1) và 2.2 (P2)
+- Thêm tập **màn hình bị nghi ngờ**. Tham chiếu yếu, so sánh theo con trỏ.
+- Khi nhận **thông báo ngắt mơ hồ** (không có object, hoặc object KHÔNG RÕ):
+  - huỷ yêu cầu kết nối đang chờ, kể cả yêu cầu của lần khởi động;
+  - nghi ngờ mọi màn hình xe hoặc KHÔNG RÕ đang có trong danh sách.
+
+  Thông báo mơ hồ **không** làm thay đổi cách kiểm tra cửa sổ đang gắn.
+- **Chỉ tạo cửa sổ trong hai trường hợp:**
+  - trên **chính màn hình của thông báo kết nối**. Màn hình này được xác minh lại khi lịch chạy: phải còn trong danh sách, là xe "CÓ", chưa đánh dấu ngắt, không bị nghi ngờ;
+  - bằng cách quét danh sách, **chỉ ở lần khởi động** và khi chưa có thông báo ngắt mơ hồ nào.
+- **Bỏ quét dự phòng** cho các thông báo kết nối khác. Thông báo kết nối không có object thì không tạo cửa sổ.
+- Nhận thông báo kết nối đúng object thì gỡ cả dấu "nghi ngờ" lẫn dấu "đã ngắt".
+- Thông báo ngắt **rõ ràng** của một màn hình khác (có object, khác màn hình đang chờ) **không** huỷ yêu cầu kết nối hợp lệ.
+- Ở lịch kết nối: nếu không có ứng viên mà cửa sổ đang gắn vẫn dùng được (hợp lệ và không bị nghi ngờ), thì giữ cửa sổ đó.
+
+### SC-039.4 (P1): hiện cửa sổ có kiểm tra
+- Tách khởi tạo thành hai pha:
+  - `initWithScreen:` dựng và thu gọn, **không hiện**;
+  - `publish` hiện cửa sổ, sau đó **kiểm tra lại**: đang hiện, `rootView` đã ẩn, khung đúng 56×56 ở vị trí bong bóng.
+- Không đạt, hoặc có ngoại lệ ở bất kỳ pha nào: ẩn cửa sổ có kiểm tra, đặt `gOverlayUnsafe`, không công bố.
+- `gBuilding` giữ cửa sổ đang dựng, để khối `catch` vẫn gọi được `releaseUnpublished`. Biến này luôn được xoá trong `@finally`.
+- Dòng log `san sang` chỉ được ghi khi kiểm tra sau khi hiện đã đạt.
+
+### Đính chính (P3)
+Mục 5.3 của bàn giao 0.2.5-7.3 sai một nửa. Đúng là:
+- `gOverlayUnsafe` **chặn tạo cửa sổ mới** cho tới lần respring sau.
+- `gUnresolvedEssential` **chỉ giữ bằng chứng SC-026** (không xoá cờ phiên). Cờ này **không** chặn bong bóng.
+
+### Mô hình kiểm thử: 85/85 đạt
+- Thêm C1–C7 gồm 6 ca của Codex 04 và 1 ca hồi phục, cùng K08b.
+- Sửa tiêu chí K08, K15 và K21 theo chính sách fail-closed: không bắt buộc có bong bóng khi bằng chứng mâu thuẫn.
+- Dựng lại K28 để vẫn kiểm được tình huống "lịch cũ không tác động phiên mới".
+- Bất biến 1 (tính theo `phys`) đạt ở mọi ca.
+
+**Kiểm tra độ nhạy:**
+
+| Nhóm | Thay đổi thử | Kết quả |
+|---|---|---|
+| Mới | Bỏ đánh dấu nghi ngờ | Bị bắt: C3 |
+| Mới | Bỏ huỷ yêu cầu khi ngắt mơ hồ | Bị bắt: K21 |
+| Mới | Bỏ cả hai thay đổi trên | Bị bắt: C1, C2, C3, K08, K21 |
+| Mới | Quét danh sách ở mọi lần kết nối | Bị bắt: C3, C5, K15 |
+| Mới | Ứng viên bỏ qua dấu nghi ngờ | Bị bắt: C3 |
+| Mới | Giữ cửa sổ trên màn hình bị nghi ngờ | Bị bắt: C3 |
+| Cũ | Chung bộ đếm | Bị bắt: K28 |
+| Cũ | Coi KHÔNG RÕ là Không | Bị bắt: K17 |
+| Cũ | Bỏ điều kiện thiết yếu | Bị bắt: T02, T04 |
+| Cũ | Không bỏ qua `Connect` của màn hình không phải xe | Bị bắt: K24, K25 |
+| Cũ | Teardown khi KHÔNG RÕ | Bị bắt: K23, K23b, K28 |
+| Cũ | Bỏ lỗi từ trước | Bị bắt: T07 |
+| Cũ | Bỏ cả kiểm tra phiên lẫn tăng thế hệ | Bị bắt: K28 |
+
+Hai lớp bảo vệ **không** bị test nào phát hiện khi gỡ bỏ:
+- **Quét danh sách bỏ qua dấu nghi ngờ:** lúc này quét chỉ còn chạy ở lần khởi động, nên lớp này không bao giờ được dùng tới.
+- **Chỉ đánh dấu ngắt khi phân loại là xe:** đã có tập nghi ngờ và việc bỏ quét dự phòng che phủ.
+
+Cả hai được giữ lại làm bảo vệ phòng hờ.
+
+### Theo dõi
+- SC-018/024: tiếp tục theo dõi.
+- SC-016, SC-030: chưa nghiệm thu.
+
+### Kết quả thử trên xe
+Chưa có.

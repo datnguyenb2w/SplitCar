@@ -24,13 +24,21 @@ SCScreenRef SCConnFirstValidCar(const SCConnWorld *w)
     SCScreenRef list[16];
     int n = w->listScreens(w->ctx, list, 16);
     for (int i = 0; i < n; i++)
-        if (!w->isDead(w->ctx, list[i]) && w->isCar(w->ctx, list[i]) == SCTriYes) return list[i];
+        if (!w->isDead(w->ctx, list[i]) && !w->isSuspect(w->ctx, list[i]) && w->isCar(w->ctx, list[i]) == SCTriYes) return list[i];
     return 0;
+}
+
+// Man hinh dang gan con dung duoc (khong bi nghi ngo); KHONG phai bang chung cam that (theo Bo)
+static int SCUsable(const SCConnWorld *w, SCScreenRef s)
+{
+    return SCValidCar(w, s) && !w->isSuspect(w->ctx, s);
 }
 
 void SCConnOnStartup(SCConn *c, const SCConnWorld *w)
 {
     unsigned gen = ++c->connectGen;
+    c->pendingPref = 0;
+    c->pendingStartup = 1;
     w->schedule(w->ctx, SCTimerConnect, 5.0, gen, 0, 0);
 }
 
@@ -40,10 +48,14 @@ void SCConnOnConnect(SCConn *c, const SCConnWorld *w, SCScreenRef obj)
     if (obj && w->isCar(w->ctx, obj) == SCTriNo) { lg(w, "ket noi: man hinh %p khong phai xe -> bo qua", obj); return; }
     // Chi thong bao ket noi DUNG man hinh moi bo danh dau da ngat (iOS co the dung lai object)
     if (obj && w->isDead(w->ctx, obj)) { w->unmarkDead(w->ctx, obj); lg(w, "ket noi: bo danh dau da ngat %p", obj); }
+    if (obj && w->isSuspect(w->ctx, obj)) { w->unmarkSuspect(w->ctx, obj); lg(w, "ket noi: bo nghi ngo %p (bang chung moi)", obj); }
     c->disconnectGen++;                         // co bang chung ket noi moi hon -> huy kiem tra ngat dang cho
     unsigned gen = ++c->connectGen;
-    SCScreenRef pref = (obj && w->isCar(w->ctx, obj) == SCTriYes) ? obj : 0;
+    // 0.2.5-7.4: man hinh cua thong bao (Co hoac KHONG RO luc nay) la ung vien DUY NHAT; xac minh lai khi lich chay.
+    // Khong co object -> khong co ung vien (khong quet danh sach).
+    SCScreenRef pref = obj;
     c->pendingPref = pref;
+    c->pendingStartup = 0;
     w->schedule(w->ctx, SCTimerConnect, 3.0, gen, 0, pref);
 }
 
@@ -52,6 +64,18 @@ static void SCStartChain(SCConn *c, const SCConnWorld *w, SCTimerKind kind)
     unsigned gen = ++c->disconnectGen;
     c->checkSession = w->attachedSession(w->ctx);
     w->schedule(w->ctx, kind, 1.0, gen, 1, 0);
+}
+
+// 0.2.5-7.4 (fail-closed): thong bao ngat MO HO (khong object / KHONG RO) -> huy yeu cau ket noi dang cho va
+// nghi ngo moi man hinh xe (hoac KHONG RO) dang co trong danh sach. Khong coi la da ngat.
+static void SCAmbiguousDisconnect(SCConn *c, const SCConnWorld *w)
+{
+    if (c->pendingPref || c->pendingStartup) lg(w, "ngat mo ho: huy yeu cau ket noi dang cho");
+    c->connectGen++; c->pendingPref = 0; c->pendingStartup = 0;
+    SCScreenRef list[16];
+    int n = w->listScreens(w->ctx, list, 16);
+    for (int i = 0; i < n; i++)
+        if (w->isCar(w->ctx, list[i]) != SCTriNo && !w->isSuspect(w->ctx, list[i])) w->markSuspect(w->ctx, list[i]);
 }
 
 void SCConnOnDisconnect(SCConn *c, const SCConnWorld *w, SCScreenRef obj)
@@ -78,6 +102,8 @@ void SCConnOnDisconnect(SCConn *c, const SCConnWorld *w, SCScreenRef obj)
         lg(w, "ngat: man hinh %p chac chan khong phai xe -> bo qua (khong huy lich nao)", obj);
         return;
     }
+    int ambiguous = !obj || car == SCTriUnknown;
+    if (ambiguous) SCAmbiguousDisconnect(c, w);
     if (!att) { lg(w, "ngat: khong co cua so -> chi danh dau"); return; }
     if (obj && car == SCTriYes)
     {
@@ -95,9 +121,9 @@ void SCConnOnDisconnect(SCConn *c, const SCConnWorld *w, SCScreenRef obj)
         SCStartChain(c, w, SCTimerRecheck);
         return;
     }
-    // obj NULL hoac KHONG RO
     SCStartChain(c, w, SCTimerDisconnect);
 }
+
 
 // 1 = da ket luan, 0 = chua chac
 static int SCEvaluate(const SCConnWorld *w, const char *tag)
@@ -115,17 +141,21 @@ void SCConnOnTimer(SCConn *c, const SCConnWorld *w, SCTimerKind kind, unsigned g
     if (kind == SCTimerConnect)
     {
         if (gen != c->connectGen) { lg(w, "bo qua lich ket noi cu (the he %u)", gen); return; }
-        c->pendingPref = 0;
-        SCScreenRef s = SCValidCar(w, preferred) ? preferred : SCConnFirstValidCar(w);
+        int startup = c->pendingStartup;
+        c->pendingPref = 0; c->pendingStartup = 0;
+        // 0.2.5-7.4 (fail-closed): chi tao cua so tren man hinh cua CHINH thong bao ket noi, hoac quet danh sach
+        // o lan khoi dong (chua co thong bao ngat mo ho nao). Danh sach + phan loai Co KHONG du lam bang chung.
+        SCScreenRef s = startup ? SCConnFirstValidCar(w) : (SCUsable(w, preferred) ? preferred : 0);
         SCScreenRef att = w->attached(w->ctx);
         if (!s)
         {
-            if (!att) { lg(w, "kiem tra ket noi: khong co man hinh xe hop le"); return; }
+            if (!att) { lg(w, "kiem tra ket noi: khong du bang chung -> khong tao cua so"); return; }
+            if (SCUsable(w, att)) { lg(w, "kiem tra ket noi: ung vien khong hop le, giu cua so dang gan"); return; }
             // 3.4: man hinh dang gan tam KHONG RO thi giu, khong coi la da ngat
-            if (w->isListed(w->ctx, att) && !w->isDead(w->ctx, att) && w->isCar(w->ctx, att) == SCTriUnknown)
+            if (w->isListed(w->ctx, att) && !w->isDead(w->ctx, att) && !w->isSuspect(w->ctx, att) && w->isCar(w->ctx, att) == SCTriUnknown)
             { lg(w, "kiem tra ket noi: man hinh dang gan KHONG RO -> giu nguyen"); return; }
             c->disconnectGen++;
-            w->teardown(w->ctx, "kiem tra ket noi: khong co man hinh xe hop le", 1);
+            w->teardown(w->ctx, "kiem tra ket noi: man hinh dang gan khong con dung duoc", 1);
             return;
         }
         if (att == s)

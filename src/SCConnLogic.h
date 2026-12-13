@@ -27,6 +27,10 @@ typedef struct SCConnWorld
     // Hanh dong
     void (*markDead)(void *ctx, SCScreenRef s);
     void (*unmarkDead)(void *ctx, SCScreenRef s);
+    // 0.2.5-7.4 (fail-closed, Codex 04): man hinh BI NGHI NGO sau thong bao ngat mo ho
+    int (*isSuspect)(void *ctx, SCScreenRef s);
+    void (*markSuspect)(void *ctx, SCScreenRef s);
+    void (*unmarkSuspect)(void *ctx, SCScreenRef s);
     void (*schedule)(void *ctx, SCTimerKind kind, double delay, unsigned gen, int attempt, SCScreenRef preferred);
     void (*attachWindow)(void *ctx, SCScreenRef s);               // tao cua so (bong bong thu gon) tren s
     void (*teardown)(void *ctx, const char *reason, int markDead);
@@ -40,6 +44,7 @@ typedef struct SCConn
     unsigned disconnectGen;   // ... va rieng cho kiem tra ngat
     unsigned checkSession;    // 0.2.5-7.3 (Codex 03 3.2): chuoi kiem tra ngat gan voi phien cua so luc bat dau
     SCScreenRef pendingPref;  // 0.2.5-7.3 (Codex 03 3.3): man hinh cua yeu cau ket noi dang cho (chi so con tro)
+    int pendingStartup;       // 0.2.5-7.4: yeu cau dang cho la cua lan khoi dong (duoc quet danh sach)
 } SCConn;
 
 // Su kien
@@ -48,7 +53,8 @@ void SCConnOnConnect(SCConn *c, const SCConnWorld *w, SCScreenRef obj);      // 
 void SCConnOnDisconnect(SCConn *c, const SCConnWorld *w, SCScreenRef obj);
 void SCConnOnTimer(SCConn *c, const SCConnWorld *w, SCTimerKind kind, unsigned gen, int attempt, SCScreenRef preferred);
 
-// Man hinh xe hop le dau tien (trong danh sach, la xe chac chan, chua danh dau ngat)
+// Man hinh xe hop le dau tien (trong danh sach, la xe chac chan, chua danh dau ngat, KHONG bi nghi ngo).
+// 0.2.5-7.4: chi dung cho yeu cau cua lan khoi dong.
 SCScreenRef SCConnFirstValidCar(const SCConnWorld *w);
 
 // ---- Tong hop ket qua teardown / thu nho (SC-039 B, SC-026)

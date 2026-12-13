@@ -18,7 +18,7 @@ typedef struct { double at; SCTimerKind kind; unsigned gen; int attempt; SCScree
 
 typedef struct
 {
-    int listed[MAXS], dead[MAXS]; SCTri car[MAXS];
+    int listed[MAXS], dead[MAXS], suspect[MAXS]; SCTri car[MAXS];
     int phys[MAXS];         // 0.2.5-7.3: trang thai cam that, do KICH BAN quy dinh, doc lap voi dead (do ma tu danh dau)
     int attached;           // 0 = khong co cua so
     unsigned session;       // phien cua so hien tai (#n), 0 neu khong co
@@ -46,6 +46,9 @@ static unsigned wSession(void *x) { (void)x; return W.attached ? W.session : 0; 
 static int wShown(void *x) { (void)x; return W.attached && W.shown; }
 static void wMark(void *x, SCScreenRef s) { (void)x; W.dead[ID(s)] = 1; }
 static void wUnmark(void *x, SCScreenRef s) { (void)x; W.dead[ID(s)] = 0; }
+static int wIsSusp(void *x, SCScreenRef s) { (void)x; return s && W.suspect[ID(s)]; }
+static void wMarkSusp(void *x, SCScreenRef s) { (void)x; W.suspect[ID(s)] = 1; }
+static void wUnmarkSusp(void *x, SCScreenRef s) { (void)x; W.suspect[ID(s)] = 0; }
 static void wSchedule(void *x, SCTimerKind k, double d, unsigned g, int a, SCScreenRef p)
 { (void)x; if (W.ntimers >= MAXT) abort(); W.timers[W.ntimers++] = (Timer){ W.now + d, k, g, a, p, 1 }; }
 static void wAttach(void *x, SCScreenRef s)
@@ -66,7 +69,7 @@ static void wLog(void *x, const char *m) { (void)x; if (W.verbose) printf("     
 static void reset(void)
 {
     memset(&W, 0, sizeof W); memset(&C, 0, sizeof C);
-    CW = (SCConnWorld){ 0, wIsListed, wIsCar, wIsDead, wList, wAttached, wSession, wShown, wMark, wUnmark, wSchedule, wAttach, wTeardown, wMinimize, wLog };
+    CW = (SCConnWorld){ 0, wIsListed, wIsCar, wIsDead, wList, wAttached, wSession, wShown, wMark, wUnmark, wIsSusp, wMarkSusp, wUnmarkSusp, wSchedule, wAttach, wTeardown, wMinimize, wLog };
     W.verbose = getenv("VERBOSE") != NULL;
 }
 
@@ -129,8 +132,12 @@ int main(void)
     plug(1); plug(2); connectAt(0, 2); disconnectAt(0.5, 1); W.listed[1] = 0; runUntil(10);
     EXPECT(W.attached == 2, "cua so tren B"); END_SCEN();
 
-    scen("K08 (Codex A) chua co cua so: Connect(B) roi Disconnect(nil) den muon -> B van co bong bong");
+    scen("K08 (0.2.5-7.4 fail-closed) Connect(B) roi Disconnect(nil): khong du bang chung -> KHONG bat buoc co bong bong");
     plug(2); connectAt(0, 2); disconnectAt(0.5, 0); runUntil(10);
+    EXPECT(W.created == 0, "khong tao cua so khi bang chung mau thuan"); END_SCEN();
+
+    scen("K08b sau ngat mo ho, Connect(B) RO RANG -> co bong bong tren B");
+    plug(2); connectAt(0, 2); disconnectAt(0.5, 0); runUntil(5); connectAt(5, 2); runUntil(20);
     EXPECT(W.attached == 2, "cua so tren B"); END_SCEN();
 
     scen("K09 (Codex A) A dang gan, Connect(B), Disconnect(A) -> cua so cuoi tren B, A da ngat");
@@ -157,9 +164,9 @@ int main(void)
     plug(1); connectAt(0, 1); disconnectAt(10, 1); runUntil(20); plug(2); connectAt(20, 2); runUntil(30);
     EXPECT(W.attached == 2, "cua so tren B"); END_SCEN();
 
-    scen("K15 cam lai object moi B nhung note.object nil, A cu (da ngat) dung truoc trong danh sach");
+    scen("K15 (0.2.5-7.4) thong bao ket noi KHONG co object -> khong quet danh sach, khong tao cua so");
     plug(1); connectAt(0, 1); disconnectAt(10, 1); runUntil(20); plug(2); connectAt(20, 0); runUntil(30);
-    EXPECT(W.attached == 2, "bo qua A da ngat, chon B"); END_SCEN();
+    EXPECT(W.created == 1 && W.attached == 0, "khong tao them cua so"); END_SCEN();
 
     scen("K16 (Codex C) ngat dung man hinh dang gan: khong truy van isCar len no truoc teardown");
     plug(1); connectAt(0, 1); runUntil(10); int before = W.isCarCalls[1]; W.car[1] = SCTriUnknown; disconnectAt(10, 1);
@@ -167,8 +174,7 @@ int main(void)
 
     scen("K17 (Codex C) doi tuong ngat KHONG RO (getter loi) khi co cua so -> di vao kiem tra, khong bo qua");
     plug(1); W.listed[5] = 1; W.car[5] = SCTriUnknown; connectAt(0, 1); runUntil(10); disconnectAt(10, 5); runUntil(11.2);
-    int pending = 0; for (int i = 0; i < W.ntimers; i++) if (W.timers[i].live && W.timers[i].kind == SCTimerDisconnect) pending++;
-    EXPECT(pending == 1, "co lich kiem tra ngat"); runUntil(200);
+    EXPECT(pendingTimers(SCTimerDisconnect) == 1, "co lich kiem tra ngat"); runUntil(200);
     EXPECT(W.attached == 1 && W.minimizes == 1, "khong chac -> chi thu nho"); END_SCEN();
 
     scen("K18 thong bao ngat lap lai nhieu lan trong luc dang kiem tra -> chi mot chuoi kiem tra song");
@@ -183,11 +189,11 @@ int main(void)
     plug(1); connectAt(0, 1); W.listed[1] = 0; runUntil(10);
     EXPECT(W.attached == 0 && W.created == 0, "khong tao cua so"); END_SCEN();
 
-    scen("K21 (Codex A) A dang gan, Connect(B), roi Disconnect(nil) den muon -> lich ket noi B khong bi huy");
+    scen("K21 A dang gan, Connect(B), roi Disconnect(nil) den muon (0.2.5-7.4: tieu chi fail-closed)");
     plug(1); connectAt(0, 1); runUntil(10); plug(2); connectAt(10, 2); disconnectAt(10.5, 0); runUntil(200);
-    EXPECT(W.attached == 2, "cua so tren B");
-    EXPECT(W.minimizes == 0 && !(W.minimizedSessions & (1u << W.session)), "(Codex 03 3.2) lich ngat cua A khong thu nho phien B");
-    EXPECT(pendingTimers(SCTimerSlow) == 0 && pendingTimers(SCTimerDisconnect) == 0, "khong con lich ngat nao cua A"); END_SCEN();
+    // 0.2.5-7.4: ngat mo ho sau Connect(B) huy yeu cau B (fail-closed); A di theo chuoi kiem tra nhu cu
+    EXPECT(W.created == 1 && W.attached == 1, "khong tao B khi bang chung mau thuan; giu A");
+    EXPECT(W.minimizedSessions == (1u << 1), "chi phien A (#1) bi thu nho, khong phien nao khac"); END_SCEN();
 
     // ---------------- 0.2.5-7.3: cac chuoi Codex 03 dung bang mo hinh mo rong
     scen("K22 (Codex 03 3.3) Connect(B); Disconnect(B) luc getter B KHONG RO, chua co cua so; getter hoi phuc -> KHONG tao B");
@@ -215,8 +221,10 @@ int main(void)
     EXPECT(W.attached == 1 && W.teardowns == 0, "giu A"); END_SCEN();
 
     scen("K28 (Codex 03 3.2) dung lai CUNG object A cho phien moi -> chuoi kiem tra cua phien cu khong tac dong phien moi");
-    plug(1); connectAt(0, 1); runUntil(10); connectAt(10, 1); disconnectAt(10.5, 0); W.shown = 0; runUntil(13.1);
-    unsigned newSess = W.session; runUntil(200);
+    plug(1); plug(3); connectAt(0, 1); runUntil(10); W.shown = 0; connectAt(10, 1);
+    W.car[1] = SCTriUnknown; disconnectAt(10.5, 3);           // chuoi kiem tra lai (phien #1)
+    runUntil(12.9); W.car[1] = SCTriYes; runUntil(13.05);    // lich ket noi dung lai phien #2 tren A
+    unsigned newSess = W.session; W.car[1] = SCTriUnknown; runUntil(200);
     EXPECT(W.attached == 1 && W.session == newSess && newSess == 2, "phien moi #2 tren A");
     EXPECT(!(W.minimizedSessions & (1u << newSess)) && !(W.toredownSessions & (1u << newSess)), "phien moi khong bi lich cu tac dong"); END_SCEN();
 
@@ -224,6 +232,35 @@ int main(void)
     plug(1); connectAt(0, 1); runUntil(10); plug(2); W.car[2] = SCTriUnknown; disconnectAt(10, 2); W.car[2] = SCTriYes;
     disconnectAt(11, 1); connectAt(12, 0); runUntil(30);
     EXPECT(W.attached == 0 && W.created == 1, "khong dung cua so tren B da rut"); END_SCEN();
+
+    // ---------------- 0.2.5-7.4: sau ca cua Codex 04 (bat bien 1 theo phys phai dat o moi ca)
+    scen("C1 K08 nhung B da rut that");
+    plug(2); connectAt(0, 2); runUntil(0.5); W.phys[2] = 0; disconnectAt(0.5, 0); runUntil(10);
+    EXPECT(W.created == 0, "khong tao"); END_SCEN();
+
+    scen("C2 khoi dong khi cam A roi rut truoc giay 5 (thong bao nil)");
+    plug(1); SCConnOnStartup(&C, &CW); runUntil(1); W.phys[1] = 0; disconnectAt(1, 0); runUntil(10);
+    EXPECT(W.created == 0, "khong tao"); END_SCEN();
+
+    scen("C3 T4: rut A (nil, A van trong danh sach), cam B nhung thong bao ket noi khong co object");
+    plug(1); connectAt(0, 1); runUntil(10); W.phys[1] = 0; disconnectAt(10, 0); runUntil(15); plug(2); connectAt(15, 0); runUntil(100);
+    EXPECT(W.created == 1 && W.attached != 1, "khong giu/tao cua so tren A da rut; tri hoan B duoc chap nhan"); END_SCEN();
+
+    scen("C4 T4: rut A (nil), cam B xac nhan ro -> B");
+    plug(1); connectAt(0, 1); runUntil(10); W.phys[1] = 0; disconnectAt(10, 0); runUntil(15); plug(2); connectAt(15, 2); runUntil(100);
+    EXPECT(W.attached == 2, "cua so tren B"); END_SCEN();
+
+    scen("C5 T4: rut A (nil), cua so A dang an, cam lai bao nil -> khong dung lai A");
+    plug(1); connectAt(0, 1); runUntil(10); W.phys[1] = 0; disconnectAt(10, 0); runUntil(15); W.shown = 0; plug(2); connectAt(15, 0); runUntil(100);
+    EXPECT(W.created == 1, "khong dung lai cua so"); END_SCEN();
+
+    scen("C6 T4: rut A (nil), Connect(B) luc B tam KHONG RO, B hoi phuc truoc khi lich chay -> B");
+    plug(1); connectAt(0, 1); runUntil(10); W.phys[1] = 0; disconnectAt(10, 0); runUntil(15); plug(2); W.car[2] = SCTriUnknown; connectAt(15, 2); runUntil(16); W.car[2] = SCTriYes; runUntil(100);
+    EXPECT(W.attached == 2, "cua so tren B"); END_SCEN();
+
+    scen("C7 khoi dong, ngat mo ho, roi Connect(A) RO RANG -> co bong bong (hoi phuc)");
+    plug(1); SCConnOnStartup(&C, &CW); runUntil(1); disconnectAt(1, 0); runUntil(10); connectAt(10, 1); runUntil(20);
+    EXPECT(W.attached == 1, "cua so tren A"); END_SCEN();
 
     // ---------------- Tong hop teardown (SC-039 B, SC-026)
     printf("- T01 moi buoc thiet yeu da kiem tra -> HOAN TAT, duoc xoa co phien\n");
