@@ -206,3 +206,4 @@ Chủ dự án quyết định. Chỉ sửa tài liệu, không đổi code.
 - **Bơ (Technical Reviewer):** phản biện kiến trúc, đối chiếu kết quả của Claude và Codex, quản lý mã SC, đánh giá điều kiện nghiệm thu.
 
 Quy trình 5 bước được ghi ở AGENTS.md mục 2: Claude → Codex → Bơ → anh Đạt → thử khi xe đỗ.
+- Bổ sung (chủ dự án duyệt): Claude giải trình theo từng mã SC trước khi Bơ trình anh; mọi điểm bất đồng giữa Codex, Bơ và Claude phải liệt kê riêng trong báo cáo, anh là người quyết định.

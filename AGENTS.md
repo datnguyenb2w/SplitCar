@@ -23,6 +23,10 @@ File này dành cho mọi trợ lý AI tham gia dự án (Claude, ChatGPT/Codex�
 4. **Anh Đạt:** phê duyệt hoặc yêu cầu chỉnh sửa.
 5. **Kiểm thử thực tế:** chỉ khi xe đỗ; thu thập log và video.
 
+Hai quy tắc bổ sung (chủ dự án duyệt 13/12/2026):
+- **Claude giải trình trước khi trình anh.** Với mỗi phát hiện của Codex hoặc Bơ mà Claude không đồng ý hoàn toàn, Claude trả lời theo từng mã SC: đồng ý / đồng ý một phần / không đồng ý, kèm lý do. Bơ đối chiếu phần giải trình này rồi mới trình anh.
+- **Bất đồng phải nêu rõ.** Khi Codex, Bơ và Claude kết luận khác nhau, báo cáo gửi anh phải liệt kê riêng từng điểm còn bất đồng, kèm quan điểm của từng bên. Không gộp, không bỏ qua. Anh là người quyết định.
+
 Mỗi lần **chỉ một bên sửa code**. Không hai AI cùng sửa một nhánh.
 
 ## 2b. Codex: rà soát code độc lập (từ 13/12/2026)
