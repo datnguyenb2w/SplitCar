@@ -67,6 +67,7 @@ typedef NS_ENUM(NSInteger, SCSide) { SCSideLeft = 0, SCSideRight = 1 };
 @property (nonatomic, weak) UIScreen *carScreen;
 @property (nonatomic, strong) id callObserver;
 @property (nonatomic) BOOL warnedConflicts;
+@property (nonatomic, copy) NSString *blockedReason; // SC-032/SC-035: khac nil -> khong cho mo chia doi
 @end
 
 @implementation SCSplitWindow
@@ -77,6 +78,13 @@ typedef NS_ENUM(NSInteger, SCSide) { SCSideLeft = 0, SCSideRight = 1 };
 // khoi dong lai, cam lai ma khong co thong bao ngat) thi giai phong cua so cu va dung lai.
 + (void)carPlayConnectedToScreen:(UIScreen *)screen
 {
+    // SC-032: API tao cua so lech -> khong tao gi tren man hinh xe
+    NSString *winProblem = SCWindowAPIProblem();
+    if (winProblem)
+    {
+        SCLog(@"[window] KHONG tao cua so: API cua so khong khop (%@)", winProblem);
+        return;
+    }
     if (gShared)
     {
         if (gShared.carScreen == screen && !gShared.window.hidden) return;
@@ -119,6 +127,7 @@ typedef NS_ENUM(NSInteger, SCSide) { SCSideLeft = 0, SCSideRight = 1 };
         [self createWindow];
         [self buildUI];
         [self setupCallObserver];
+        [self evaluateBlockedState];
         [self minimize];
         self.window.hidden = NO;
     }
@@ -141,16 +150,42 @@ typedef NS_ENUM(NSInteger, SCSide) { SCSideLeft = 0, SCSideRight = 1 };
     @catch (NSException *e) { SCLog(@"[cuoc goi] loi: %@", e); self.callObserver = nil; }
 }
 
+// SC-035: tra ve YES khi CO cuoc goi HOAC KHONG XAC DINH duoc. Chi tra NO khi chac chan khong co,
+// hoac chu du an da tat tinh nang nay (hookCallMinimize = NO).
 - (BOOL)hasActiveCall
 {
-    if (!self.callObserver) return NO;
+    if (!SCHookEnabled(kSCHookCallMinimize)) return NO;
+    if (!self.callObserver) return YES;
     @try
     {
         for (id call in objcInvoke(self.callObserver, @"calls"))
             if (!objcInvokeT(call, @"hasEnded", BOOL)) return YES;
+        return NO;
     }
-    @catch (NSException *e) {}
-    return NO;
+    @catch (NSException *e)
+    {
+        SCLog(@"[cuoc goi] khong doc duoc trang thai cuoc goi -> coi nhu dang co cuoc goi");
+        return YES;
+    }
+}
+
+// SC-032/SC-035: quyet dinh SOM (ngay khi tao cua so) co cho mo chia doi hay khong
+- (void)evaluateBlockedState
+{
+    NSString *hostProblem = SCCoreAPIProblem();
+    if (hostProblem)
+        self.blockedReason = [NSString stringWithFormat:@"API iOS khong khop: %@", hostProblem];
+    else if (SCHookEnabled(kSCHookCallMinimize) && !self.callObserver)
+        self.blockedReason = @"khong theo doi duoc cuoc goi (CallKit)";
+
+    if (self.blockedReason)
+    {
+        SCLog(@"[window] CHIA DOI BI KHOA: %@. Bong bong do, khong mo rong.", self.blockedReason);
+        self.bubble.backgroundColor = [UIColor colorWithRed:0.75 green:0.12 blue:0.12 alpha:0.95];
+        [self.bubble setImage:[UIImage systemImageNamed:@"exclamationmark.triangle.fill" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:22]] forState:UIControlStateNormal];
+    }
+    else if (!SCHookEnabled(kSCHookCallMinimize))
+        SCLog(@"[cuoc goi] CANH BAO: chu du an da tat hookCallMinimize -> SplitCar khong tu thu nho khi co cuoc goi");
 }
 
 // CXCallObserverDelegate
@@ -336,9 +371,14 @@ typedef NS_ENUM(NSInteger, SCSide) { SCSideLeft = 0, SCSideRight = 1 };
 - (void)expand
 {
     if (self.expanded) return;
+    if (self.blockedReason)
+    {
+        SCLog(@"[window] khong mo chia doi: %@", self.blockedReason);
+        return;
+    }
     if ([self hasActiveCall])
     {
-        SCLog(@"[window] dang co cuoc goi -> khong mo chia doi");
+        SCLog(@"[window] dang co (hoac khong xac dinh duoc) cuoc goi -> khong mo chia doi");
         return;
     }
     SCLog(@"[window] mo chia doi");
@@ -486,6 +526,8 @@ typedef NS_ENUM(NSInteger, SCSide) { SCSideLeft = 0, SCSideRight = 1 };
 
 - (void)appSlotAppDidDie:(SCAppSlot *)slot
 {
+    if (slot == self.leftSlot || slot == self.rightSlot)
+        [self showError:[NSString stringWithFormat:@"%@ %@", slot.bundleID, slot.deathReason ?: @"đã dừng"]];
     if (slot == self.leftSlot) { [slot tearDown]; self.leftSlot = nil; }
     if (slot == self.rightSlot) { [slot tearDown]; self.rightSlot = nil; }
     [self updateDockIcons];
@@ -522,7 +564,7 @@ typedef NS_ENUM(NSInteger, SCSide) { SCSideLeft = 0, SCSideRight = 1 };
         NSString *bid = ((side == SCSideLeft) ? self.leftSlot : self.rightSlot).bundleID;
         UIImage *img = nil;
         if (bid)
-            img = ((id (*)(id, SEL, id, int, CGFloat))objc_msgSend)(objc_getClass("UIImage"), NSSelectorFromString(@"_applicationIconImageForBundleIdentifier:format:scale:"), bid, 2, [UIScreen mainScreen].scale);
+            img = SCIconForBundle(bid);
         if (img)
         {
             [b setImage:img forState:UIControlStateNormal];

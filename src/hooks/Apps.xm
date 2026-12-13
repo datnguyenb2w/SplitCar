@@ -56,9 +56,11 @@ static void SCRotateAllWindows(long long orientation)
         if (!gHooksInstalled)
         {
             if (requested <= 0) return; // app chua tung len xe -> khong can lam gi
-            if (!class_getInstanceMethod([UIWindow class], NSSelectorFromString(@"_setRotatableViewOrientation:duration:force:")))
+            // SC-033: kiem tra DAY DU chu ky (long long, double, BOOL) truoc khi hook
+            NSString *actual = nil;
+            if (!SCMethodMatches(@"UIWindow", @"_setRotatableViewOrientation:duration:force:", NO, @[@"v@:qdB"], &actual))
             {
-                SCLog(@"%@: khong co _setRotatableViewOrientation, bo qua hook xoay", bid);
+                SCLog(@"%@: bo qua hook xoay, chu ky %@ khong khop v@:qdB", bid, actual);
                 return;
             }
             %init(APPS);

@@ -16,6 +16,8 @@
 @property (nonatomic) int currentOrientation;
 @property (nonatomic) BOOL tornDown;
 @property (nonatomic) BOOL addedToHostedSet;
+@property (nonatomic) BOOL launchCompleted;
+@property (nonatomic, copy) NSString *deathReason;
 @end
 
 @implementation SCAppSlot
@@ -44,6 +46,21 @@
     SCLog(@"[slot] tao o cho %@", self.bundleID);
     [self setupLoadingView];
     [self setupLiveAppView];
+    [self startLaunchWatchdog];
+}
+
+// SC-034: neu sau 20 giay app van chua khoi dong xong (completion khong ve / treo) thi bao loi
+// va giai phong o, khong de vong xoay mai mai.
+- (void)startLaunchWatchdog
+{
+    __weak SCAppSlot *weakSelf = self;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(20 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        SCAppSlot *s = weakSelf;
+        if (!s || s.tornDown || s.launchCompleted) return;
+        SCLog(@"[slot] %@: khoi dong qua 20 giay -> huy o", s.bundleID);
+        s.deathReason = @"không khởi động được sau 20 giây";
+        [s reportDeath];
+    });
 }
 
 #pragma mark - Loading view (icon + vong xoay trong luc app khoi dong)
@@ -57,7 +74,7 @@
     UIImage *icon = nil;
     @try
     {
-        icon = ((id (*)(id, SEL, id, int, CGFloat))objc_msgSend)(objc_getClass("UIImage"), NSSelectorFromString(@"_applicationIconImageForBundleIdentifier:format:scale:"), self.bundleID, 2, [UIScreen mainScreen].scale);
+        icon = SCIconForBundle(self.bundleID);
     }
     @catch (NSException *e) {}
     UIImageView *iconView = [[UIImageView alloc] initWithImage:icon];
@@ -124,9 +141,10 @@
     NSMutableArray *transactions = getIvar(self.appViewController, @"_activeTransitions");
     __weak SCAppSlot *weakSelf = self;
     __weak id weakTransaction = sceneUpdateTransaction;
-    // SC-024: tham so completion la BOOL (doc 8 bit thap, dung ABI ke ca khi iOS truyen BOOL)
-    void (^completion)(BOOL) = ^(BOOL result) {
-        SCLog(@"[slot] %@: scene transaction xong (result=%d)", appIdentifier, (int)result);
+    // SC-024 (sua theo Bo): chua xac minh kieu tham so cua completion, nen block KHONG khai bao
+    // tham so va khong doc ket qua. Goi block voi tham so thua la an toan ABI tren arm64.
+    void (^completion)(void) = ^{
+        SCLog(@"[slot] %@: scene transaction xong", appIdentifier);
         id strongTransaction = weakTransaction;
         if (strongTransaction) [transactions removeObject:strongTransaction];
 
@@ -136,6 +154,7 @@
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.8 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
                 SCAppSlot *s = weakSelf;
                 if (!s || s.tornDown) return;
+                s.launchCompleted = YES;
                 SCLog(@"[slot] %@: app da khoi dong, scene=%@", s.bundleID, objcInvoke([s sceneHandle], @"sceneIfExists") ? @"co" : @"KHONG CO");
                 [s removeLoadingView];
                 [s attachSceneMonitorWithLayoutManager:sceneLayoutManager];
@@ -185,6 +204,7 @@
 - (void)sceneMonitor:(id)monitor sceneWasDestroyed:(id)scene
 {
     SCLog(@"[slot] %@: FBSceneMonitor bao scene da huy", self.bundleID);
+    if (!self.deathReason) self.deathReason = @"đã bị tắt";
     [self reportDeath];
 }
 
@@ -202,7 +222,11 @@
         if (scene) { s.missedLivenessChecks = 0; return; }
         s.missedLivenessChecks++;
         SCLog(@"[slot] %@: khong thay scene (%d lan)", s.bundleID, s.missedLivenessChecks);
-        if (s.missedLivenessChecks >= 2) [s reportDeath];
+        if (s.missedLivenessChecks >= 2)
+        {
+            if (!s.deathReason) s.deathReason = @"đã bị tắt";
+            [s reportDeath];
+        }
     }];
     [[NSRunLoop mainRunLoop] addTimer:self.livenessTimer forMode:NSRunLoopCommonModes];
 }

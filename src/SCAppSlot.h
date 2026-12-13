@@ -17,6 +17,7 @@
 @property (nonatomic, strong, readonly) id appViewController;
 @property (nonatomic, weak) id<SCAppSlotDelegate> delegate;
 @property (nonatomic, readonly) BOOL tornDown;
+@property (nonatomic, copy, readonly) NSString *deathReason; // ly do o bi huy (de bao tren xe)
 
 @property (nonatomic) BOOL fitMode;     // YES: bao app tu dan trang theo kich thuoc o; NO: keo gian
 @property (nonatomic) CGFloat fitScale; // ti le thu nho khi fitMode (mac dinh 0.75)

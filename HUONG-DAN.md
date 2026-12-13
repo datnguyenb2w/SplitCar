@@ -44,7 +44,7 @@ Cách 2: cài WSL (Ubuntu) rồi cài Theos theo https://theos.dev/docs/installa
 ## Công tắc hook và chế độ an toàn (từ 0.2.5)
 File: `/var/mobile/Library/Preferences/vn.splitcar.plist` (mở bằng Filza; file chỉ xuất hiện sau lần dùng đầu tiên, có thể tự tạo).
 - `hookKeepAlive`, `hookRotationGuard`, `hookPlaceholder`, `hookCallMinimize` (Boolean, mặc định YES). Đặt NO rồi respring để tắt từng nhóm.
-- `hookCallMinimize`: khi có cuộc gọi, SplitCar tự thu nhỏ để lộ giao diện cuộc gọi của CarPlay, và không cho mở chia đôi trong lúc gọi.
+- `hookCallMinimize`: khi có cuộc gọi, SplitCar tự thu nhỏ để lộ giao diện cuộc gọi của CarPlay, và không cho mở chia đôi trong lúc gọi. Không xác định được trạng thái cuộc gọi thì coi như **đang có cuộc gọi**. Nếu iOS không cho theo dõi cuộc gọi, chia đôi bị khoá (bong bóng đỏ). Đặt NO nghĩa là anh chủ động bỏ cơ chế này; log sẽ ghi cảnh báo.
 - `safeMode`: tweak tự đặt YES khi:
   - SpringBoard chết 3 lần liền trong vòng 30 giây sau khởi động, **hoặc**
   - 2 phiên chia đôi liên tiếp kết thúc bất thường (crash hoặc respring khi đang chia đôi).
@@ -54,14 +54,17 @@ File: `/var/mobile/Library/Preferences/vn.splitcar.plist` (mở bằng Filza; fi
 
 ## Tự kiểm tra khi khởi động (từ 0.2.5)
 - Mỗi lần SpringBoard khởi động, tweak kiểm tra chữ ký của khoảng 25 hàm riêng của iOS mà nó dùng. Log có dòng `TU KIEM: x/y API khop`.
-- Thiếu hoặc lệch hàm **lõi**: bong bóng vẫn hiện, nhưng mở chia đôi chỉ báo lỗi đỏ "Không chia đôi được trên iOS này…", không mở app nào. Gửi log (các dòng `TU KIEM LOI`) cho Claude.
+- So khớp **chính xác** chữ ký (không gộp các kiểu số nguyên khác nhau).
+- Lệch hàm tạo cửa sổ: **không hiện gì** trên màn hình xe, chỉ ghi log.
+- Lệch hàm host app, hoặc không theo dõi được cuộc gọi: hiện **bong bóng đỏ có dấu ⚠**. Chạm vào không mở gì. Gửi log (các dòng `TU KIEM LOI`, `CHIA DOI BI KHOA`) cho Claude.
+- App không khởi động xong sau 20 giây: ô đó tự huỷ và báo lỗi đỏ.
 - Hook nào lệch chữ ký thì bị bỏ qua (`BO QUA hook …`), tweak vẫn chạy phần còn lại.
 
 ## Xung đột với tweak khác
 CarBridge, CarPlayEnable, SidePlay cũng đưa app lên CarPlay và can thiệp cùng chỗ với SplitCar. Khi thử SplitCar, nên **tắt các tweak đó** (gỡ tạm, hoặc dùng Choicy để tắt chúng trong SpringBoard). Từ 0.2.5: CarBridge là cấu hình dự kiến nên chỉ ghi log. SidePlay/CarPlayEnable thì hiện cảnh báo đỏ một lần mỗi phiên. Không mở cùng một app ở CarBridge (hoặc CarPlay gốc) và SplitCar cùng lúc.
 
 ## Đọc log
-Tìm các dòng `[SplitCar]`: `TU KIEM …` (API), `Hook …` / `BO QUA hook …` (hook nào chạy được), `[ket noi] …` (cắm/rút), `[window] …`, `[slot] …` (tạo, cập nhật, giải phóng, kiểm tra app còn sống), `[cuoc goi] …`. Log giới hạn khoảng 20 dòng mỗi giây.
+Tìm các dòng `[SplitCar]`: `TU KIEM …` (API), `Hook …` / `BO QUA hook …` (hook nào chạy được), `[ket noi] …` (cắm/rút), `[window] …`, `[slot] …` (tạo, cập nhật, giải phóng, kiểm tra app còn sống), `[cuoc goi] …`. Log giới hạn tần suất khoảng 20 dòng mỗi giây và tối đa 5000 dòng mỗi lần chạy. SplitCar không ghi file log riêng; log nằm trong hệ thống log của iOS, dung lượng do iOS quản lý.
 
 ## Gói thăm dò SplitCar Probe (cho cách B)
 - Gói riêng `vn.splitcar.probe`, chỉ chạy trong process CarPlay. Từ probe2: **thụ động hoàn toàn** (không hook), chỉ đọc thông tin class/hàm và ghi log.

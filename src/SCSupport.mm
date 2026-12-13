@@ -4,19 +4,31 @@
 
 void SCLogImpl(NSString *fmt, ...)
 {
+    // Gioi han TAN SUAT: ~20 dong/giay. Gioi han TONG: 5000 dong moi lan process khoi dong.
+    // Luu tru: SplitCar KHONG ghi file; NSLog di vao he thong log cua iOS (dung luong do iOS quan ly va xoay vong).
     static double windowStart = 0;
     static int count = 0, dropped = 0;
+    static long total = 0;
+    static BOOL capped = NO;
     static const int kMaxPerSecond = 20;
+    static const long kMaxPerProcess = 5000;
 
     @synchronized ([NSUserDefaults class])
     {
+        if (capped) return;
+        if (++total > kMaxPerProcess)
+        {
+            capped = YES;
+            NSLog(@"[SplitCar] (da dat gioi han %ld dong log cho lan chay nay; ngung ghi log)", kMaxPerProcess);
+            return;
+        }
         double now = CFAbsoluteTimeGetCurrent();
         if (now - windowStart >= 1.0)
         {
-            if (dropped > 0) NSLog(@"[SplitCar] (bo qua %d dong log trong 1 giay de han che dung luong)", dropped);
+            if (dropped > 0) NSLog(@"[SplitCar] (bo qua %d dong log trong 1 giay de han che tan suat)", dropped);
             windowStart = now; count = 0; dropped = 0;
         }
-        if (++count > kMaxPerSecond) { dropped++; return; }
+        if (++count > kMaxPerSecond) { dropped++; total--; return; }
     }
 
     va_list ap;
@@ -28,9 +40,10 @@ void SCLogImpl(NSString *fmt, ...)
 
 #pragma mark - SC-025: kiem tra chu ky ham
 
-// Chuan hoa type encoding de so sanh: bo so (offset), bo qualifier (r n N o O R V),
-// gop cac kieu so nguyen (q Q i I l L s S -> q) va BOOL (c -> B). Tren arm64 cac kieu
-// nguyen nay deu truyen qua thanh ghi x/w, nen gop lai van dung ABI.
+// SC-021/SC-025 (sua theo Bo): chuan hoa CHI bo phan khong anh huong ABI: so offset, qualifier
+// (r n N o O R V) va ten class trong @"...". KHONG gop cac kieu so nguyen khac kich thuoc/dau,
+// khong gop c voi B. Moi bien the duoc chap nhan phai ghi tuong minh trong danh sach mong doi
+// va diem goi phai dung dung kieu cho bien the do.
 NSString *SCNormalizeEncoding(const char *enc)
 {
     if (!enc) return @"";
@@ -39,12 +52,10 @@ NSString *SCNormalizeEncoding(const char *enc)
     for (const char *p = enc; *p; p++)
     {
         char ch = *p;
-        if (ch == '"') { quote = !quote; continue; }   // bo ten class trong @"NSString"
+        if (ch == '"') { quote = !quote; continue; }
         if (quote) continue;
         if (ch >= '0' && ch <= '9') continue;
         if (strchr("rnNoORV", ch)) continue;
-        if (strchr("QiIlLsS", ch)) ch = 'q';
-        if (ch == 'c') ch = 'B';
         [out appendFormat:@"%c", ch];
     }
     return out;
@@ -66,41 +77,47 @@ BOOL SCMethodMatches(NSString *className, NSString *selName, BOOL classMethod, N
 
 #pragma mark - Tu kiem tra API khi khoi dong
 
-typedef struct { const char *cls; const char *sel; BOOL isClass; const char *expect; BOOL core; } SCApiSpec;
+// kind: 0 = phu (thieu thi tinh nang lien quan tu tat), 1 = loi host app, 2 = loi cua so tren xe
+typedef struct { const char *cls; const char *sel; BOOL isClass; const char *expect; int kind; } SCApiSpec;
 
-// expect: cac chuoi da chuan hoa, cach nhau boi '|'
+// expect: chuoi da chuan hoa (khong gop kieu), cac bien the cach nhau boi '|'.
+// Bien the duoc liet ke chi khi diem goi truyen/nhan dung kich thuoc do.
 static const SCApiSpec kSpecs[] = {
-    // --- Loi: thieu hoac lech -> khong cho chia doi
-    {"SBApplicationController", "sharedInstance", YES, "@@:", YES},
-    {"SBApplicationController", "applicationWithBundleIdentifier:", NO, "@@:@", YES},
-    {"SBSceneManagerCoordinator", "mainDisplaySceneManager", YES, "@@:", YES},
-    {"SBMainDisplaySceneManager", "displayIdentity", NO, "@@:", YES},
-    {"SBMainDisplaySceneManager", "_sceneIdentityForApplication:createPrimaryIfRequired:", NO, "@@:@B", YES},
-    {"SBMainDisplaySceneManager", "fetchOrCreateApplicationSceneHandleForRequest:", NO, "@@:@", YES},
-    {"SBApplicationSceneHandleRequest", "defaultRequestForApplication:sceneIdentity:displayIdentity:", YES, "@@:@@@", YES},
-    {"SBDeviceApplicationSceneEntity", "initWithApplicationSceneHandle:", NO, "@@:@", YES},
-    {"SBAppViewController", "initWithIdentifier:andApplicationSceneEntity:", NO, "@@:@@", YES},
-    {"SBAppViewController", "setIgnoresOcclusions:", NO, "v@:B", YES},
-    {"SBAppViewController", "_createSceneUpdateTransactionForApplicationSceneEntity:deliveringActions:", NO, "@@:@B", YES},
-    {"SBAppViewController", "_createSceneViewController", NO, "v@:|@@:", YES},
-    {"SBAppViewController", "appView", NO, "@@:", YES},
-    {"SBAppViewController", "sceneHandle", NO, "@@:", YES},
-    {"SBAppViewController", "_setCurrentMode:", NO, "v@:q", YES},
-    {"SBApplicationSceneView", "defaultDisplayModeAnimationFactory", YES, "@@:", YES},
-    {"SBApplicationSceneView", "setDisplayMode:animationFactory:completion:", NO, "v@:q@@?", YES},
-    {"UIRootSceneWindow", "initWithDisplayConfiguration:", NO, "@@:@", YES},
-    {"UIScreen", "_isCarScreen", NO, "B@:", YES},
-    // --- Phu: thieu thi chi ghi log, tinh nang lien quan tu tat
-    {"SBMainDisplaySceneManager", "_layoutStateManager", NO, "@@:", NO},
-    {"FBSceneMonitor", "initWithSceneID:", NO, "@@:@", NO},
-    {"SBMainDisplaySceneLayoutViewController", "mainDisplaySceneLayoutViewController", YES, "@@:", NO},
-    {"UIImage", "_applicationIconImageForBundleIdentifier:format:scale:", YES, "@@:@qd", NO},
-    {"SBApplicationSceneUpdateTransaction", "setCompletionBlock:", NO, "v@:@?", NO},
-    {"SBApplicationSceneUpdateTransaction", "begin", NO, "v@:", NO},
-    {"CXCallObserver", "calls", NO, "@@:", NO},
+    // --- Cua so tren xe
+    {"UIScreen", "_isCarScreen", NO, "B@:", 2},
+    // --- Host app
+    {"SBApplicationController", "sharedInstance", YES, "@@:", 1},
+    {"SBApplicationController", "applicationWithBundleIdentifier:", NO, "@@:@", 1},
+    {"SBSceneManagerCoordinator", "mainDisplaySceneManager", YES, "@@:", 1},
+    {"SBMainDisplaySceneManager", "displayIdentity", NO, "@@:", 1},
+    {"SBMainDisplaySceneManager", "_sceneIdentityForApplication:createPrimaryIfRequired:", NO, "@@:@B", 1},
+    {"SBMainDisplaySceneManager", "fetchOrCreateApplicationSceneHandleForRequest:", NO, "@@:@", 1},
+    {"SBApplicationSceneHandleRequest", "defaultRequestForApplication:sceneIdentity:displayIdentity:", YES, "@@:@@@", 1},
+    {"SBDeviceApplicationSceneEntity", "initWithApplicationSceneHandle:", NO, "@@:@", 1},
+    {"SBAppViewController", "initWithIdentifier:andApplicationSceneEntity:", NO, "@@:@@", 1},
+    {"SBAppViewController", "setIgnoresOcclusions:", NO, "v@:B", 1},
+    {"SBAppViewController", "_createSceneUpdateTransactionForApplicationSceneEntity:deliveringActions:", NO, "@@:@B", 1},
+    {"SBAppViewController", "_createSceneViewController", NO, "v@:|@@:", 1},   // goi kieu void, bo qua ket qua: an toan ca hai
+    {"SBAppViewController", "appView", NO, "@@:", 1},
+    {"SBAppViewController", "sceneHandle", NO, "@@:", 1},
+    {"SBAppViewController", "_setCurrentMode:", NO, "v@:q|v@:Q", 1},           // truyen long long (64 bit)
+    {"SBApplicationSceneView", "defaultDisplayModeAnimationFactory", YES, "@@:", 1},
+    {"SBApplicationSceneView", "setDisplayMode:animationFactory:completion:", NO, "v@:q@@?|v@:Q@@?", 1}, // truyen long long
+    // SC-031: hai ham nay duoc goi bat buoc khi mo app -> la API loi
+    {"SBApplicationSceneUpdateTransaction", "setCompletionBlock:", NO, "v@:@?", 1},
+    {"SBApplicationSceneUpdateTransaction", "begin", NO, "v@:", 1},
+    // --- Phu (moi diem goi deu co kiem tra rieng)
+    {"UIRootSceneWindow", "initWithDisplayConfiguration:", NO, "@@:@", 0},     // co cach du phong UIWindow.screen
+    {"SBMainDisplaySceneManager", "_layoutStateManager", NO, "@@:", 0},
+    {"FBSceneMonitor", "initWithSceneID:", NO, "@@:@", 0},
+    {"SBMainDisplaySceneLayoutViewController", "mainDisplaySceneLayoutViewController", YES, "@@:", 0},
+    {"UIImage", "_applicationIconImageForBundleIdentifier:format:scale:", YES, "@@:@id", 0}, // truyen int + double
+    {"CXCallObserver", "calls", NO, "@@:", 0},
+    {"CXCallObserver", "setDelegate:queue:", NO, "v@:@@", 0},
 };
 
-static NSString *gCoreProblem = nil;
+static NSString *gHostProblem = nil, *gWindowProblem = nil;
+static BOOL gIconAPIOK = NO;
 static BOOL gSelfCheckDone = NO;
 
 void SCRunSelfCheck(void)
@@ -108,25 +125,38 @@ void SCRunSelfCheck(void)
     if (gSelfCheckDone) return;
     gSelfCheckDone = YES;
     int ok = 0, total = 0;
-    NSMutableArray *coreFails = [NSMutableArray array];
-    NSMutableArray *optFails = [NSMutableArray array];
+    NSMutableArray *hostFails = [NSMutableArray array], *winFails = [NSMutableArray array], *optFails = [NSMutableArray array];
     for (size_t i = 0; i < sizeof(kSpecs) / sizeof(kSpecs[0]); i++)
     {
         SCApiSpec s = kSpecs[i];
         total++;
         NSString *actual = nil;
         NSArray *expected = [@(s.expect) componentsSeparatedByString:@"|"];
-        if (SCMethodMatches(@(s.cls), @(s.sel), s.isClass, expected, &actual)) { ok++; continue; }
+        BOOL match = SCMethodMatches(@(s.cls), @(s.sel), s.isClass, expected, &actual);
+        if (match && strcmp(s.sel, "_applicationIconImageForBundleIdentifier:format:scale:") == 0) gIconAPIOK = YES;
+        if (match) { ok++; continue; }
         NSString *line = [NSString stringWithFormat:@"%c[%s %s] thuc te %@, mong doi %s", s.isClass ? '+' : '-', s.cls, s.sel, actual, s.expect];
-        SCLog(@"TU KIEM %@: %@", s.core ? @"LOI" : @"canh bao", line);
-        [(s.core ? coreFails : optFails) addObject:[NSString stringWithFormat:@"%s %s", s.cls, s.sel]];
+        SCLog(@"TU KIEM %@: %@", s.kind ? @"LOI" : @"canh bao", line);
+        NSString *name = [NSString stringWithFormat:@"%s %s", s.cls, s.sel];
+        [(s.kind == 2 ? winFails : s.kind == 1 ? hostFails : optFails) addObject:name];
     }
-    SCLog(@"TU KIEM: %d/%d API khop (loi: %lu, phu: %lu)", ok, total, (unsigned long)coreFails.count, (unsigned long)optFails.count);
-    if (coreFails.count) gCoreProblem = [coreFails componentsJoinedByString:@"; "];
+    SCLog(@"TU KIEM: %d/%d API khop (cua so: %lu loi, host: %lu loi, phu: %lu)", ok, total,
+          (unsigned long)winFails.count, (unsigned long)hostFails.count, (unsigned long)optFails.count);
+    if (winFails.count) gWindowProblem = [winFails componentsJoinedByString:@"; "];
+    if (hostFails.count) gHostProblem = [hostFails componentsJoinedByString:@"; "];
 }
 
-NSString *SCCoreAPIProblem(void)
+NSString *SCCoreAPIProblem(void) { SCRunSelfCheck(); return gHostProblem; }
+NSString *SCWindowAPIProblem(void) { SCRunSelfCheck(); return gWindowProblem; }
+
+// SC-031: icon app chi lay khi API icon da duoc xac minh
+UIImage *SCIconForBundle(NSString *bundleID)
 {
     SCRunSelfCheck();
-    return gCoreProblem;
+    if (!gIconAPIOK || !bundleID) return nil;
+    @try
+    {
+        return ((id (*)(id, SEL, id, int, double))objc_msgSend)(objc_getClass("UIImage"), NSSelectorFromString(@"_applicationIconImageForBundleIdentifier:format:scale:"), bundleID, 2, (double)[UIScreen mainScreen].scale);
+    }
+    @catch (NSException *e) { return nil; }
 }

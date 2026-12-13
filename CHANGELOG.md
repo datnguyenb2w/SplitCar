@@ -88,3 +88,16 @@ Nhánh `claude/v0.2.5` tách từ `claude/v0.2.4`. **Chưa thử trên máy th�
 - **SC-029** (log): giới hạn khoảng 20 dòng/giây (báo số dòng bị bỏ). Log bố cục chỉ ghi khi bố cục thực sự đổi. SplitCar không ghi file log riêng.
 - **SC-030** (giao diện CarPlay): thu nhỏ trả màn hình xe cho CarPlay (cửa sổ chỉ còn 56×56). Không gọi `makeKey` cho cửa sổ SplitCar. Log trạng thái key window khi thu nhỏ để kiểm tra núm xoay / nút vô lăng ở T20.
 - **Không đổi:** SC-012 (hoãn), SC-023 (quy tắc thử: không mở cùng app ở hai nơi). CarBridge giữ độc lập, không sửa hay phân tích.
+
+### 0.2.5-2 (Claude, 2026-12-13): sửa theo phản biện độc lập của Bơ (commit gốc `9ccda6b`)
+Vẫn **chưa thử trên máy thật, chưa phát hành**.
+- **SC-021, SC-025** (đồng ý): bỏ việc gộp kiểu khi chuẩn hoá encoding. Chỉ bỏ offset, qualifier và tên class. Mỗi biến thể được chấp nhận phải liệt kê tường minh, và chỉ liệt kê khi điểm gọi truyền/nhận đúng kích thước đó (`_setCurrentMode:` và `setDisplayMode:…` chấp nhận `q`/`Q` vì cùng truyền 64 bit). Hook SBSceneView và placeholder chỉ nhận đúng `q`. Hook khoá máy có 3 hàm riêng cho `long long` / `int` / `BOOL`.
+- **SC-024** (đồng ý): không khẳng định kiểu tham số completion nữa. Block khai báo **không tham số** và không đọc kết quả. iOS gọi block với tham số thừa vẫn an toàn ABI trên arm64.
+- **SC-031** (đồng ý): `setCompletionBlock:` và `begin` chuyển sang API lõi. Icon app chỉ lấy qua `SCIconForBundle` khi API icon đã xác minh đúng `@@:@id`.
+- **SC-032** (đồng ý): chia API lõi thành nhóm *cửa sổ* (`_isCarScreen`) và nhóm *host app*. Lệch nhóm cửa sổ thì không tạo cửa sổ trên xe. Lệch nhóm host app thì quyết định ngay khi tạo cửa sổ: bong bóng đỏ ⚠, không bao giờ mở rộng toàn màn hình. `UIRootSceneWindow` là API phụ vì có cách dự phòng `UIWindow.screen`.
+- **SC-033** (đồng ý): hook xoay trong app kiểm tra đủ chữ ký `v@:qdB`.
+- **SC-034** (đồng ý): bộ canh khởi động 20 giây từ lúc `start`. Hết hạn mà app chưa xong thì huỷ ô và báo lỗi trên xe.
+- **SC-035** (đồng ý): không xác định được trạng thái cuộc gọi thì coi như **đang có cuộc gọi**. Không có `CXCallObserver` thì khoá chia đôi (bong bóng đỏ), trừ khi chủ dự án tự tắt `hookCallMinimize` (có log cảnh báo).
+- **SC-029** (đồng ý): tách hai giới hạn. *Tần suất*: ~20 dòng/giây. *Tổng*: tối đa 5000 dòng mỗi lần process chạy. *Lưu trữ*: SplitCar không ghi file; log nằm trong hệ thống log của iOS, dung lượng do iOS quản lý.
+- **SC-016, SC-030**: đã triển khai, **vẫn mở** cho tới khi T6, T7, T19, T20 chứng minh cuộc gọi, Siri và cảnh báo không bị che.
+- **SC-015**: chưa đạt tiêu chí an toàn. Không thay đổi trong lần này; xem ghi chú mâu thuẫn trong báo cáo phản hồi.

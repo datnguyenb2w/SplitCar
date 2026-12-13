@@ -219,6 +219,17 @@ static long long hook_bgLock_q(id self, SEL _cmd, id scene, id settings)
     }
     return r;
 }
+static int (*orig_bgLock_i)(id, SEL, id, id);
+static int hook_bgLock_i(id self, SEL _cmd, id scene, id settings)
+{
+    int r = orig_bgLock_i(self, _cmd, scene, settings);
+    if (r)
+    {
+        NSString *bid = SCBundleIDForScene(scene);
+        if (bid && [SCHostedBundleIDs() containsObject:bid]) return 0;
+    }
+    return r;
+}
 static BOOL (*orig_bgLock_B)(id, SEL, id, id);
 static BOOL hook_bgLock_B(id self, SEL _cmd, id scene, id settings)
 {
@@ -236,8 +247,11 @@ static void SCInstallLockHook(void)
     NSString *cls = @"SBSuspendedUnderLockManager", *sel = @"_shouldBeBackgroundUnderLockForScene:withSettings:";
     NSString *actual = nil;
     Class c = objc_getClass(cls.UTF8String);
+    // Moi bien the mot ham rieng dung dung kich thuoc kieu tra ve (khong gop kieu - SC-021)
     if (SCMethodMatches(cls, sel, NO, @[@"q@:@@"], &actual))
         MSHookMessageEx(c, NSSelectorFromString(sel), (IMP)hook_bgLock_q, (IMP *)&orig_bgLock_q);
+    else if (SCMethodMatches(cls, sel, NO, @[@"i@:@@"], &actual))
+        MSHookMessageEx(c, NSSelectorFromString(sel), (IMP)hook_bgLock_i, (IMP *)&orig_bgLock_i);
     else if (SCMethodMatches(cls, sel, NO, @[@"B@:@@"], &actual))
         MSHookMessageEx(c, NSSelectorFromString(sel), (IMP)hook_bgLock_B, (IMP *)&orig_bgLock_B);
     else { SCLog(@"BO QUA hook %@ %@: chu ky %@", cls, sel, actual); return; }

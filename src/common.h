@@ -65,6 +65,8 @@ void SCSessionEnded(void);
 // SC-025: tu kiem tra API rieng khi khoi dong
 NSString *SCNormalizeEncoding(const char *enc);
 BOOL SCMethodMatches(NSString *className, NSString *selName, BOOL classMethod, NSArray<NSString *> *expected, NSString **actualOut);
-// Tra ve nil neu moi API loi deu khop; nguoc lai tra ve mo ta API thieu/lech (de hien tren xe)
-NSString *SCCoreAPIProblem(void);
+// Tra ve nil neu moi API loi deu khop; nguoc lai tra ve mo ta API thieu/lech
+NSString *SCCoreAPIProblem(void);    // API host app
+NSString *SCWindowAPIProblem(void);  // API tao cua so tren xe (SC-032)
+UIImage *SCIconForBundle(NSString *bundleID); // SC-031
 void SCRunSelfCheck(void);
