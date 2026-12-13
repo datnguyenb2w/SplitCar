@@ -3,12 +3,46 @@
 #import "SCAppPicker.h"
 
 static SCSplitWindow *gShared = nil;
+static NSUInteger gWindowSeq = 0; // SC-039.3: danh so cua so de dem tao / teardown / dealloc
+
+// SC-039.1: man hinh xe da XAC NHAN ngat. Tham chieu yeu. SCCarPlayScreen() bo qua cac man hinh nay;
+// chi go ra khi co UIScreenDidConnectNotification voi note.object dung man hinh do.
+static NSHashTable *SCDeadScreens(void)
+{
+    static NSHashTable *t;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ t = [NSHashTable weakObjectsHashTable]; });
+    return t;
+}
+
+BOOL SCIsCarScreen(UIScreen *screen)
+{
+    if (![screen isKindOfClass:[UIScreen class]]) return NO;
+    @try { return [screen respondsToSelector:NSSelectorFromString(@"_isCarScreen")] && objcInvokeT(screen, @"_isCarScreen", BOOL); }
+    @catch (NSException *e) { return NO; }
+}
+
+BOOL SCIsDeadScreen(UIScreen *screen) { return screen && [SCDeadScreens() containsObject:screen]; }
+
+void SCMarkScreenDisconnected(UIScreen *screen)
+{
+    if (!screen || SCIsDeadScreen(screen)) return;
+    [SCDeadScreens() addObject:screen];
+    SCLog(@"[ket noi] danh dau man hinh %p da ngat (bo qua cho toi khi co thong bao ket noi dung man hinh nay)", screen);
+}
+
+void SCScreenDidConnect(UIScreen *screen)
+{
+    if (!SCIsDeadScreen(screen)) return;
+    [SCDeadScreens() removeObject:screen];
+    SCLog(@"[ket noi] man hinh %p ket noi lai -> bo danh dau da ngat", screen);
+}
 
 UIScreen *SCCarPlayScreen(void)
 {
     for (UIScreen *screen in [UIScreen screens])
     {
-        if ([screen respondsToSelector:NSSelectorFromString(@"_isCarScreen")] && objcInvokeT(screen, @"_isCarScreen", BOOL))
+        if (SCIsCarScreen(screen) && !SCIsDeadScreen(screen))
             return screen;
     }
     return nil;
@@ -67,6 +101,7 @@ typedef NS_ENUM(NSInteger, SCSide) { SCSideLeft = 0, SCSideRight = 1 };
 // SC-039: giu STRONG de so sanh duoc voi note.object khi iOS bao ngat (weak co the da ve nil)
 @property (nonatomic, strong) UIScreen *carScreen;
 @property (nonatomic) BOOL dryRunDone; // SC-038 do kho: mot lan moi cua so
+@property (nonatomic) NSUInteger windowID; // SC-039.3
 @property (nonatomic, strong) id callObserver;
 @property (nonatomic) BOOL warnedConflicts;
 @property (nonatomic, copy) NSString *blockedReason; // SC-032/SC-035: khac nil -> khong cho mo chia doi
@@ -91,7 +126,8 @@ typedef NS_ENUM(NSInteger, SCSide) { SCSideLeft = 0, SCSideRight = 1 };
     {
         if (gShared.carScreen == screen && !gShared.window.hidden) return;
         SCLog(@"[window] man hinh xe da thay doi -> dung lai cua so");
-        [self carPlayDisconnected];
+        [self carPlayDisconnectedWithReason:@"man hinh xe da thay doi"];
+        SCScreenDidConnect(screen); // duong KET NOI da chon man hinh nay -> khong coi la da ngat
     }
     @try
     {
@@ -127,17 +163,37 @@ typedef NS_ENUM(NSInteger, SCSide) { SCSideLeft = 0, SCSideRight = 1 };
     }
     SCSplitWindow *w = gShared;
     gShared = nil;
-    SCLog(@"[window] ngat ket noi (%@) -> teardown: ket thuc phien, giai phong", reason);
-    [w.picker removeFromSuperview];
-    w.picker = nil;
-    [w tearDownSlots];
-    if (w.expanded) SCSessionEnded();
-    w.expanded = NO;
-    @try { if (w.callObserver) ((void (*)(id, SEL, id, id))objc_msgSend)(w.callObserver, NSSelectorFromString(@"setDelegate:queue:"), nil, nil); } @catch (NSException *e) {}
+    SCMarkScreenDisconnected(w.carScreen); // SC-039.1
+    SCLog(@"[window] #%lu ngat ket noi (%@) -> BAT DAU teardown", (unsigned long)w.windowID, reason);
+
+    // SC-039.4: moi buoc doc lap; loi o mot buoc khong chan cac buoc sau.
+    int failed = 0;
+    BOOL wasExpanded = w.expanded;
+    @try { [w.picker removeFromSuperview]; w.picker = nil; }
+    @catch (NSException *e) { failed++; SCLog(@"[window] teardown buoc picker loi: %@", e); }
+    @try { [w tearDownSlots]; }
+    @catch (NSException *e) { failed++; SCLog(@"[window] teardown buoc slot loi: %@", e); }
+    @try { if (w.callObserver) ((void (*)(id, SEL, id, id))objc_msgSend)(w.callObserver, NSSelectorFromString(@"setDelegate:queue:"), nil, nil); }
+    @catch (NSException *e) { failed++; SCLog(@"[window] teardown buoc CallKit loi: %@", e); }
     w.callObserver = nil;
-    w.window.hidden = YES;
+    @try { w.window.hidden = YES; }
+    @catch (NSException *e) { failed++; SCLog(@"[window] teardown buoc an cua so loi: %@", e); }
+    w.expanded = NO;
     w.carScreen = nil;
-    SCLog(@"[window] teardown xong");
+
+    // SC-039.4 / SC-026 (theo Bo): chi danh dau phien ket thuc binh thuong khi MOI buoc da xong.
+    if (wasExpanded)
+    {
+        if (failed == 0) SCSessionEnded();
+        else SCLog(@"[window] teardown CHUA hoan tat -> giu co phien (lan khoi dong sau tinh la phien bat thuong)");
+    }
+    if (failed == 0) SCLog(@"[window] #%lu teardown HOAN TAT", (unsigned long)w.windowID);
+    else SCLog(@"[window] #%lu teardown CHUA HOAN TAT: %d buoc loi", (unsigned long)w.windowID, failed);
+}
+
+- (void)dealloc
+{
+    SCLog(@"[window] #%lu dealloc (chi chung minh SCSplitWindow da giai phong, khong phai toan bo UIKit)", (unsigned long)_windowID);
 }
 
 - (instancetype)initWithScreen:(UIScreen *)screen
@@ -146,6 +202,8 @@ typedef NS_ENUM(NSInteger, SCSide) { SCSideLeft = 0, SCSideRight = 1 };
     {
         _prefs = [[NSUserDefaults alloc] initWithSuiteName:SC_PREFS_SUITE];
         _carScreen = screen;
+        _windowID = ++gWindowSeq;
+        SCLog(@"[window] #%lu tao tren man hinh %p", (unsigned long)_windowID, screen);
         [self createWindow];
         [self buildUI];
         [self setupCallObserver];
@@ -464,10 +522,17 @@ typedef NS_ENUM(NSInteger, SCSide) { SCSideLeft = 0, SCSideRight = 1 };
 - (void)minimize
 {
     SCLog(@"[window] thu nho (key window: %d)", self.window.isKeyWindow);
-    [self.picker removeFromSuperview];
-    self.picker = nil;
-    [self tearDownSlots];
-    if (self.expanded) SCSessionEnded();
+    BOOL ok = YES;
+    @try { [self.picker removeFromSuperview]; self.picker = nil; }
+    @catch (NSException *e) { ok = NO; SCLog(@"[window] thu nho: go picker loi: %@", e); }
+    @try { [self tearDownSlots]; }
+    @catch (NSException *e) { ok = NO; SCLog(@"[window] thu nho: thao slot loi: %@", e); }
+    // SC-039.4: chi danh dau phien ket thuc binh thuong khi dong app tren xe xong
+    if (self.expanded)
+    {
+        if (ok) SCSessionEnded();
+        else SCLog(@"[window] thu nho CHUA hoan tat -> giu co phien");
+    }
     self.expanded = NO;
     self.rootView.hidden = YES;
 

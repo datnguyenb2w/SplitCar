@@ -207,3 +207,62 @@ Chủ dự án quyết định. Chỉ sửa tài liệu, không đổi code.
 
 Quy trình 5 bước được ghi ở AGENTS.md mục 2: Claude → Codex → Bơ → anh Đạt → thử khi xe đỗ.
 - Bổ sung (chủ dự án duyệt): Claude giải trình theo từng mã SC trước khi Bơ trình anh; mọi điểm bất đồng giữa Codex, Bơ và Claude phải liệt kê riêng trong báo cáo, anh là người quyết định.
+
+## 0.2.5-7.1 (Claude, 2026-12-13): sửa theo rà soát Codex số 01
+Căn cứ: báo cáo Codex 01 (commit `286f7b2`), phản hồi Claude bản 2, Bơ chấp thuận có điều kiện, chủ dự án duyệt.
+
+Giới hạn của bản này:
+- **Bong bóng vẫn khoá.** Không đổi SC-036, SC-037, bố cục, màu, cơ chế cuộc gọi, safeMode.
+- 0.2.5-7 **không thử trên xe**. Nguồn Sileo đã rút về 0.2.5-6 (PR #4 của `splitcar-repo`).
+- Chỉ cập nhật nguồn Sileo sau khi Codex rà soát lần 2, Bơ đánh giá và chủ dự án duyệt.
+
+### SC-039 (rút cáp)
+
+**SC-039.1 (P1)**
+- Đường xử lý ngắt **không bao giờ tạo cửa sổ**. Đã bỏ hai lệnh gọi `carPlayConnectedToScreen:` trong `SCEvaluateDisconnect`.
+- Thêm tập yếu chứa các màn hình đã xác nhận ngắt. `SCCarPlayScreen()` bỏ qua các màn hình trong tập này. Một màn hình chỉ được gỡ khỏi tập khi có `UIScreenDidConnectNotification` với `note.object` đúng là nó.
+- Đường kết nối ưu tiên dùng `note.object` nếu đó là màn hình xe.
+- Không tự mở chia đôi khi cắm lại.
+
+**SC-039.2 (P2)**
+- Nếu `note.object` là UIScreen nhưng không phải màn hình xe, chỉ ghi log. Không thu nhỏ, không huỷ các kiểm tra đang chờ.
+- Nếu là một màn hình xe khác, đánh dấu màn hình đó đã ngắt rồi kiểm tra 3 lần.
+
+**SC-039.3 (P2)**
+- Mỗi cửa sổ có số thứ tự `#n`, ghi log khi tạo, khi teardown và khi `dealloc`.
+- Log `dealloc` chỉ chứng minh `SCSplitWindow` đã được giải phóng, không chứng minh toàn bộ tài nguyên UIKit đã giải phóng.
+
+**SC-039.4 (P1)**
+- Teardown tách thành các bước độc lập: picker, slot, CallKit, ẩn cửa sổ. Mỗi bước có `@try` riêng và ghi log riêng khi lỗi.
+- Log phân biệt rõ hai mốc: `BAT DAU teardown` và `teardown HOAN TAT` / `CHUA HOAN TAT`.
+- **Chỉ gọi `SCSessionEnded` khi mọi bước đã xong.** Nếu có bước lỗi, cờ phiên được giữ lại, để lần khởi động sau tính là phiên bất thường đúng theo SC-026 (yêu cầu của Bơ). `minimize` áp dụng cùng nguyên tắc.
+
+### SC-038 (dò khô)
+
+**SC-038.1 (P1)**
+- Mọi lệnh gọi phụ trợ đều kiểm tra encoding trên lớp thật trước khi gọi:
+  - `@@:` cho các accessor;
+  - `@@:@` cho `existingSceneHandleForSceneIdentity:`;
+  - `B@:` cho `isRunning`;
+  - `i@:` cho `pid`.
+- Nếu không khớp thì **không gọi**, ghi `KHONG RO, khong goi: <selector> (chu ky ...)`.
+- Kiểm tra riêng `mainDisplaySceneManager`, `sharedInstance`, `allApplications` và ứng viên. Một cái lệch thì dừng hẳn.
+- Kiểm tra encoding không phải là xác minh đầy đủ ABI hay ngữ nghĩa.
+
+**SC-038.2 (P2)**
+- Vòng lặp dừng ngay khi đã đủ mẫu.
+- Đo thời gian toàn khối và ghi bằng ms. Mốc 100 ms chỉ dùng để cảnh báo, không phải tiêu chuẩn nghiệm thu.
+
+**SC-038.3 (P2)**
+- Bỏ mô tả tự do của identity và definition. Khi có ngoại lệ chỉ ghi tên ngoại lệ.
+- NSLog và file log nhận cùng một nội dung.
+
+**SC-038.4 (P3)**
+- Nhóm "đang chạy khác" được đếm riêng, tối đa 2.
+- Ghi rõ khi không xác định được app phía trước.
+
+### Theo dõi, chưa sửa
+- **SC-018/024:** vòng tham chiếu của transaction. Đoạn code này không chạy được khi bong bóng còn khoá.
+
+### Kết quả thử trên xe
+Chưa có.

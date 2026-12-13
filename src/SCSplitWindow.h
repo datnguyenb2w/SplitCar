@@ -2,7 +2,11 @@
 #import <UIKit/UIKit.h>
 #import "SCAppSlot.h"
 
-UIScreen *SCCarPlayScreen(void);
+UIScreen *SCCarPlayScreen(void);            // man hinh xe dau tien CHUA bi danh dau da ngat
+BOOL SCIsCarScreen(UIScreen *screen);
+BOOL SCIsDeadScreen(UIScreen *screen);        // SC-039.1
+void SCMarkScreenDisconnected(UIScreen *screen);
+void SCScreenDidConnect(UIScreen *screen);
 
 // Cua so chia doi tren man hinh CarPlay
 @interface SCSplitWindow : NSObject <SCAppSlotDelegate>
