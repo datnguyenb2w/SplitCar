@@ -64,7 +64,9 @@ typedef NS_ENUM(NSInteger, SCSide) { SCSideLeft = 0, SCSideRight = 1 };
 @property (nonatomic) CGRect fullFrame;
 @property (nonatomic) CGPoint bubbleOrigin;
 @property (nonatomic) BOOL expanded;
-@property (nonatomic, weak) UIScreen *carScreen;
+// SC-039: giu STRONG de so sanh duoc voi note.object khi iOS bao ngat (weak co the da ve nil)
+@property (nonatomic, strong) UIScreen *carScreen;
+@property (nonatomic) BOOL dryRunDone; // SC-038 do kho: mot lan moi cua so
 @property (nonatomic, strong) id callObserver;
 @property (nonatomic) BOOL warnedConflicts;
 @property (nonatomic, copy) NSString *blockedReason; // SC-032/SC-035: khac nil -> khong cho mo chia doi
@@ -102,12 +104,30 @@ typedef NS_ENUM(NSInteger, SCSide) { SCSideLeft = 0, SCSideRight = 1 };
     }
 }
 
-+ (void)carPlayDisconnected
++ (UIScreen *)attachedCarScreen { return gShared.carScreen; }
+
++ (void)carPlayDisconnected { [self carPlayDisconnectedWithReason:@"khong ro"]; }
+
+// SC-039: KHONG CHAC da ngat -> chi thu nho (dong app tren xe, ve bong bong), giu cua so va phien ket noi.
+// Khong tu mo lai chia doi sau do.
++ (void)carPlayUncertainWithReason:(NSString *)reason
 {
     if (!gShared) return;
+    SCLog(@"[window] KHONG CHAC da ngat (%@) -> chi thu nho, giu cua so", reason);
+    @try { [gShared minimize]; } @catch (NSException *e) { SCLog(@"[window] thu nho loi: %@", e); }
+}
+
+// SC-039: CHAC CHAN da ngat -> ket thuc phien va giai phong. Goi lap lai khong sao (gShared da nil thi bo qua).
++ (void)carPlayDisconnectedWithReason:(NSString *)reason
+{
+    if (!gShared)
+    {
+        SCLog(@"[window] ngat (%@): khong co cua so, bo qua", reason);
+        return;
+    }
     SCSplitWindow *w = gShared;
     gShared = nil;
-    SCLog(@"[window] ngat ket noi -> giai phong");
+    SCLog(@"[window] ngat ket noi (%@) -> teardown: ket thuc phien, giai phong", reason);
     [w.picker removeFromSuperview];
     w.picker = nil;
     [w tearDownSlots];
@@ -116,6 +136,8 @@ typedef NS_ENUM(NSInteger, SCSide) { SCSideLeft = 0, SCSideRight = 1 };
     @try { if (w.callObserver) ((void (*)(id, SEL, id, id))objc_msgSend)(w.callObserver, NSSelectorFromString(@"setDelegate:queue:"), nil, nil); } @catch (NSException *e) {}
     w.callObserver = nil;
     w.window.hidden = YES;
+    w.carScreen = nil;
+    SCLog(@"[window] teardown xong");
 }
 
 - (instancetype)initWithScreen:(UIScreen *)screen
@@ -384,6 +406,12 @@ typedef NS_ENUM(NSInteger, SCSide) { SCSideLeft = 0, SCSideRight = 1 };
     if (self.blockedReason)
     {
         SCLog(@"[window] khong mo chia doi: %@", self.blockedReason);
+        // SC-038 (0.2.5-7): do kho, CHI DOC va ghi log. Khong mo khoa, khong tao scene, khong chuyen Live.
+        if (!self.dryRunDone && SCCoreAPIProblem() && SCHookEnabled(kSCDiagDryRun))
+        {
+            self.dryRunDone = YES;
+            SCSceneIdentityDryRun();
+        }
         return;
     }
     if ([self hasActiveCall])

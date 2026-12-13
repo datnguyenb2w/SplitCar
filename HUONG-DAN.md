@@ -45,6 +45,7 @@ Cách 2: cài WSL (Ubuntu) rồi cài Theos theo https://theos.dev/docs/installa
 File: `/var/mobile/Library/Preferences/vn.splitcar.plist` (mở bằng Filza; file chỉ xuất hiện sau lần dùng đầu tiên, có thể tự tạo).
 - `hookKeepAlive`, `hookRotationGuard`, `hookPlaceholder`, `hookCallMinimize` (Boolean, mặc định YES). Đặt NO rồi respring để tắt từng nhóm.
 - `hookCallMinimize`: khi có cuộc gọi, SplitCar tự thu nhỏ để lộ giao diện cuộc gọi của CarPlay, và không cho mở chia đôi trong lúc gọi. Không xác định được trạng thái cuộc gọi thì coi như **đang có cuộc gọi**. Nếu iOS không cho theo dõi cuộc gọi, chia đôi bị khoá (bong bóng đỏ). Đặt NO nghĩa là anh chủ động bỏ cơ chế này; log sẽ ghi cảnh báo.
+- `diagDryRun` (từ 0.2.5-7, mặc định YES): khi chạm bong bóng đang khoá, ghi một lần khối chẩn đoán `SC-038 DO KHO`. Chỉ đọc, không mở khoá. Đặt NO để tắt.
 - `safeMode`: tweak tự đặt YES khi:
   - SpringBoard chết 3 lần liền trong vòng 30 giây sau khởi động, **hoặc**
   - 2 phiên chia đôi liên tiếp kết thúc bất thường (crash hoặc respring khi đang chia đôi).
@@ -68,6 +69,18 @@ CarBridge, CarPlayEnable, SidePlay cũng đưa app lên CarPlay và can thiệp 
 - Thiếu `SBMainDisplaySceneLayoutViewController`: chữ "Đang chạy trên màn hình xe" trên iPhone (placeholder) không hoạt động.
 - Thiếu `_layoutStateManager`: không gắn được `FBSceneMonitor`; việc phát hiện app bị tắt dựa vào bộ kiểm tra mỗi 3 giây.
 - Từ 0.2.5-6: khi thiếu hàm lõi, file log có thêm một khối `CHAN DOAN SC-038` liệt kê các hàm liên quan (chỉ đọc tên, không gọi). Gửi khối này cho Claude.
+
+## Kịch bản thử 0.2.5-7 (chỉ khi xe đỗ)
+Trước khi thử: dùng Choicy tắt SidePlay2 trong SpringBoard, CarPlay và CarPlayTemplateUIHost.
+
+| Mã | Thao tác | Cần gửi |
+|---|---|---|
+| T1 | Mở sẵn một app nhạc trên iPhone, rồi cắm cáp | log |
+| T3a | Chạm bong bóng một lần. Bong bóng vẫn khoá, đó là đúng. | log (khối `SC-038 DO KHO`) |
+| T4 | Rút cáp, chờ 5 giây, cắm lại. **Lặp lại 5 lần**, quay video cả màn hình xe lẫn tay rút cáp. | video và log |
+| T5 | Gọi thử một cuộc khi CarPlay đang kết nối | log |
+
+Khi đọc log T4, tìm các dòng `[ket noi] thong bao ngat`, `kiem tra ngat`, `[window] ngat ket noi (...) -> teardown` hoặc `KHONG CHAC da ngat`. Cắm lại thì chỉ có bong bóng hiện lên, chia đôi không tự mở. Nếu có crash, gửi kèm `SpringBoard-*.ips`.
 
 ## Lấy log bằng Filza (từ 0.2.5-4)
 - Thư mục: `/var/mobile/Library/Logs/SplitCar/`. File `splitcar-<ngày giờ>-<PID>.log`, mỗi lần SpringBoard khởi động một file mới (tên không trùng).

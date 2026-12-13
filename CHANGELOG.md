@@ -149,3 +149,42 @@ Bơ đồng ý về nguyên tắc, chủ dự án duyệt. **Không gọi hàm m
 - Khối được ghi thành **một mục duy nhất** vào file log, không qua giới hạn 20 dòng/giây của `SCLog`, nên không bị mất dòng như Bơ lưu ý (SC-029).
 - HUONG-DAN: thêm mục "Giới hạn đã biết trên iOS 16.7.10".
 - SC-037 và việc chọn/gọi hàm thay thế (SC-038) để dành cho 0.2.5-7, sau khi có dữ liệu.
+
+## 0.2.5-7 (Claude, 2026-12-13): SC-039 phát hiện rút cáp + SC-038 dò khô
+Bơ duyệt có điều kiện, chủ dự án duyệt phạm vi. **Bong bóng vẫn khoá, không mở chia đôi, không làm SC-037, không đổi SC-036, bố cục, màu.**
+
+Kết quả thử 0.2.5-6 (log `splitcar-20261213-154859-10434.log`, video IMG_1739):
+- T1, T2, T2b đạt. Cửa sổ 640×240 pt, 11 lần chạm đều bị từ chối, CarPlay gốc vẫn dùng bình thường. Bơ đã xem video.
+- T2c đạt một phần: không crash, nhưng rút cáp không gây teardown. Đây là SC-039.
+
+### SC-039 (ưu tiên 1)
+Lý do: ở T2c (dòng 141, 147), sau khi rút cáp màn hình xe vẫn nằm trong `UIScreen.screens`.
+
+Cách phát hiện ngắt kết nối:
+- **Có thông báo ngắt, và `note.object` đúng là màn hình xe đang gắn:** chắc chắn đã ngắt. Kết thúc phiên và giải phóng ngay.
+- **Các trường hợp khác:** kiểm tra 3 lần, mỗi lần cách 1 giây. Kết luận đã ngắt nếu màn hình đang gắn biến khỏi danh sách, hoặc không còn màn hình xe nào.
+- **Vẫn chưa kết luận được:** chỉ thu nhỏ (đóng app trên xe, giữ cửa sổ), rồi theo dõi thêm mỗi 5 giây trong 60 giây.
+
+Thay đổi khác:
+- Bỏ tín hiệu `windowScene` bằng nil, theo Bơ.
+- Tách hai việc: thu nhỏ (`carPlayUncertainWithReason:`) và teardown (`carPlayDisconnectedWithReason:`). Gọi teardown lặp lại không gây lỗi. Sự kiện mới huỷ các kiểm tra cũ.
+- Giữ màn hình xe bằng tham chiếu mạnh để so sánh được với `note.object`.
+- Khi cắm lại, chỉ hiện bong bóng thu gọn, **không tự mở lại chia đôi**.
+- Log ghi object của thông báo, danh sách màn hình và kết quả từng lần kiểm tra.
+
+### SC-038 bước 1: dò khô
+Khi chạm vào bong bóng đang khoá vì thiếu API host, ghi **một lần** cho mỗi cửa sổ khối `SC-038 DO KHO`.
+
+Cách làm:
+- Gọi `sceneIdentityForApplication:createPrimaryIfRequired:NO sceneSessionRole:UIWindowSceneSessionRoleApplication`, chỉ khi chữ ký đúng `@@:@B@`.
+- Gọi cho: app đang mở trên iPhone, tối đa 2 app đang chạy khác, và 1 app chưa chạy.
+- Đối chiếu 4 trường: identifier của scene, bundle của handle, bundle của client, pid. Ghi kèm `definition` của scene.
+
+Giới hạn:
+- **Kết quả chỉ để tham khảo**, không dùng để mở khoá.
+- Theo Bơ: tham số NO không tự chứng minh là không có tác dụng phụ, và app chưa chạy vẫn có thể còn định danh cũ.
+
+Công tắc `diagDryRun`, mặc định BẬT.
+
+### Kết quả thử trên xe
+Chưa có.

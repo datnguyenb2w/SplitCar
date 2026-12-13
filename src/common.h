@@ -54,6 +54,7 @@ NSMutableSet *SCHostedBundleIDs(void);
 #define kSCHookPlaceholder   @"hookPlaceholder"    // chu "Dang chay tren man hinh xe" tren iPhone (mac dinh BAT)
 #define kSCHookCallMinimize  @"hookCallMinimize"   // tu thu nho khi co cuoc goi (mac dinh BAT) (SC-016)
 #define kSCFileLog           @"fileLog"            // SC-036: ghi log ra file (mac dinh BAT trong giai doan kiem thu)
+#define kSCDiagDryRun        @"diagDryRun"         // SC-038: do kho dinh danh scene khi cham bong bong bi khoa (mac dinh BAT, chi doc)
 #define kSCSafeMode          @"safeMode"           // tu bat khi crash lien tiep; SplitCar khong hook gi trong SpringBoard. Dat NO de bat lai
 
 BOOL SCHookEnabled(NSString *key);
@@ -75,3 +76,4 @@ NSString *SCCoreAPIProblem(void);    // API host app
 NSString *SCWindowAPIProblem(void);  // API tao cua so tren xe (SC-032)
 UIImage *SCIconForBundle(NSString *bundleID); // SC-031
 void SCRunSelfCheck(void);
+void SCSceneIdentityDryRun(void);     // SC-038 buoc 1: chi doc, ghi log, khong mo khoa

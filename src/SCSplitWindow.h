@@ -9,7 +9,10 @@ UIScreen *SCCarPlayScreen(void);
 
 + (instancetype)shared;                                 // nil neu chua tao
 + (void)carPlayConnectedToScreen:(UIScreen *)screen;    // tao (hoac dung lai neu man hinh khac) - SC-019/SC-028
-+ (void)carPlayDisconnected;                            // huy tat ca
++ (void)carPlayDisconnected;                            // huy tat ca (ly do khong ro)
++ (void)carPlayDisconnectedWithReason:(NSString *)reason; // SC-039: CHAC CHAN da ngat -> ket thuc phien, giai phong
++ (void)carPlayUncertainWithReason:(NSString *)reason;    // SC-039: KHONG CHAC -> chi thu nho, giu cua so
++ (UIScreen *)attachedCarScreen;                        // man hinh xe ma cua so dang gan (nil neu khong co)
 
 @property (nonatomic, readonly) NSArray<SCAppSlot *> *liveSlots;
 

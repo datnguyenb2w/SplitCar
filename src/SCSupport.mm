@@ -224,3 +224,101 @@ UIImage *SCIconForBundle(NSString *bundleID)
     }
     @catch (NSException *e) { return nil; }
 }
+
+#pragma mark - SC-038 buoc 1: do kho dinh danh scene (0.2.5-7)
+
+// CHI DOC va ghi log. Goi ham ung vien voi createPrimaryIfRequired:NO, roi doi chieu ket qua voi
+// scene THAT cua app theo cac truong cu the (khong dua vao description).
+// Gioi han (theo Bo): tham so NO khong tu chung minh ham khong co tac dung phu; app chua chay van co the
+// con dinh danh cu. Ket qua chi la du lieu tham khao, KHONG dung de mo khoa chia doi.
+static NSString *SCStr(id o) { return o ? [NSString stringWithFormat:@"%@", o] : @"nil"; }
+static NSString *SCShort(id o) { NSString *s = SCStr(o); s = [s stringByReplacingOccurrencesOfString:@"\n" withString:@" "]; return s.length > 200 ? [[s substringToIndex:200] stringByAppendingString:@"..."] : s; }
+static id SCGet(id o, NSString *sel) { return (o && [o respondsToSelector:NSSelectorFromString(sel)]) ? objcInvoke(o, sel) : nil; }
+static NSString *SCCmp(id a, id b)
+{
+    if (!a || !b) return @"KHONG RO";
+    return [a isEqual:b] ? @"KHOP" : @"LECH";
+}
+
+static void SCDryRunOne(id manager, SEL sel, id app, NSString *label, NSMutableArray<NSString *> *lines)
+{
+    @try
+    {
+        NSString *bid = SCGet(app, @"bundleIdentifier");
+        NSString *running = [app respondsToSelector:NSSelectorFromString(@"isRunning")] ? (objcInvokeT(app, @"isRunning", BOOL) ? @"CO" : @"KHONG") : @"?";
+        id ps = SCGet(app, @"processState");
+        NSNumber *pid = (ps && [ps respondsToSelector:NSSelectorFromString(@"pid")]) ? @(objcInvokeT(ps, @"pid", int)) : nil;
+        [lines addObject:[NSString stringWithFormat:@"  [%@] %@ dang chay=%@ pid=%@", label, bid, running, SCStr(pid)]];
+
+        id identity = ((id (*)(id, SEL, id, BOOL, id))objc_msgSend)(manager, sel, app, NO, UIWindowSceneSessionRoleApplication);
+        if (!identity) { [lines addObject:@"    identity = nil"]; return; }
+        NSString *ident = SCGet(identity, @"identifier");
+        [lines addObject:[NSString stringWithFormat:@"    identity lop=%s identifier=%@", object_getClassName(identity), SCStr(ident)]];
+        [lines addObject:[NSString stringWithFormat:@"    identity mo ta=%@", SCShort(identity)]];
+
+        id handle = [manager respondsToSelector:NSSelectorFromString(@"existingSceneHandleForSceneIdentity:")]
+            ? objcInvoke_1(manager, @"existingSceneHandleForSceneIdentity:", identity) : nil;
+        NSString *hBid = SCGet(SCGet(handle, @"application"), @"bundleIdentifier");
+        id scene = SCGet(handle, @"sceneIfExists");
+        NSString *sIdent = SCGet(scene, @"identifier");
+        id cp = SCGet(scene, @"clientProcess");
+        NSString *cpBid = SCGet(cp, @"bundleIdentifier");
+        NSNumber *cpPid = (cp && [cp respondsToSelector:NSSelectorFromString(@"pid")]) ? @(objcInvokeT(cp, @"pid", int)) : nil;
+        [lines addObject:[NSString stringWithFormat:@"    handle lop=%s app=%@; scene lop=%s identifier=%@; client=%@ pid=%@",
+                          handle ? object_getClassName(handle) : "nil", SCStr(hBid), scene ? object_getClassName(scene) : "nil",
+                          SCStr(sIdent), SCStr(cpBid), SCStr(cpPid)]];
+        id def = SCGet(scene, @"definition");
+        if (def) [lines addObject:[NSString stringWithFormat:@"    scene definition=%@", SCShort(def)]];
+        [lines addObject:[NSString stringWithFormat:@"    doi chieu: (1) identifier scene %@ (2) bundle handle %@ (3) bundle client %@ (4) pid %@",
+                          SCCmp(ident, sIdent), SCCmp(bid, hBid), SCCmp(bid, cpBid), SCCmp(pid, cpPid)]];
+    }
+    @catch (NSException *e) { [lines addObject:[NSString stringWithFormat:@"    LOI: %@", e]]; }
+}
+
+void SCSceneIdentityDryRun(void)
+{
+    NSMutableArray<NSString *> *lines = [NSMutableArray array];
+    @try
+    {
+        id manager = objcInvoke(objc_getClass("SBSceneManagerCoordinator"), @"mainDisplaySceneManager");
+        SEL sel = NSSelectorFromString(@"sceneIdentityForApplication:createPrimaryIfRequired:sceneSessionRole:");
+        Method m = manager ? class_getInstanceMethod(object_getClass(manager), sel) : NULL;
+        NSString *enc = m ? SCNormalizeEncoding(method_getTypeEncoding(m)) : nil;
+        [lines addObject:[NSString stringWithFormat:@"  manager lop=%s; ung vien chu ky=%@ (chuan hoa %@)",
+                          manager ? object_getClassName(manager) : "nil", m ? @(method_getTypeEncoding(m) ?: "?") : @"(khong co)", SCStr(enc)]];
+        if (!m || ![enc isEqualToString:@"@@:@B@"])
+        {
+            [lines addObject:@"  KHONG chay do kho: ung vien thieu hoac chu ky khong khop @@:@B@"];
+        }
+        else
+        {
+            id ctrl = objcInvoke(objc_getClass("SBApplicationController"), @"sharedInstance");
+            NSMutableOrderedSet *picked = [NSMutableOrderedSet orderedSet];
+            NSMutableArray *labels = [NSMutableArray array];
+            id front = nil;
+            @try { if ([[UIApplication sharedApplication] respondsToSelector:NSSelectorFromString(@"_accessibilityFrontMostApplication")]) front = objcInvoke([UIApplication sharedApplication], @"_accessibilityFrontMostApplication"); } @catch (NSException *e) {}
+            if (front) { [picked addObject:front]; [labels addObject:@"dang mo tren iPhone"]; }
+
+            NSArray *all = SCGet(ctrl, @"allApplications");
+            id notRunning = nil;
+            for (id app in all)
+            {
+                if (![app respondsToSelector:NSSelectorFromString(@"isRunning")]) continue;
+                BOOL r = objcInvokeT(app, @"isRunning", BOOL);
+                NSString *bid = SCGet(app, @"bundleIdentifier");
+                if (r && picked.count < 3 && ![picked containsObject:app]) { [picked addObject:app]; [labels addObject:@"dang chay"]; }
+                else if (!r && !notRunning && bid && ![bid hasPrefix:@"com.apple."]) notRunning = app;
+            }
+            if (notRunning) { [picked addObject:notRunning]; [labels addObject:@"CHUA chay"]; }
+            if (!picked.count) [lines addObject:@"  khong tim thay app nao de doi chieu"];
+            for (NSUInteger i = 0; i < picked.count; i++)
+                SCDryRunOne(manager, sel, picked[i], labels[i], lines);
+        }
+    }
+    @catch (NSException *e) { [lines addObject:[NSString stringWithFormat:@"  LOI: %@", e]]; }
+
+    NSString *block = [NSString stringWithFormat:@"[SplitCar] SC-038 DO KHO (chi doc, createPrimaryIfRequired:NO, khong mo khoa, khong tao scene; ket qua chi de tham khao):\n%@",
+                       [lines componentsJoinedByString:@"\n"]];
+    NSLog(@"%@", block);
+    SCFileLogWrite(block);
+}
