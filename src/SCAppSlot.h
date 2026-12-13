@@ -8,19 +8,23 @@
 @end
 
 // Mot "o" tren man hinh CarPlay, host giao dien song cua 1 app.
+// Cach dung (SC-017): alloc/init (khong lam gi nguy hiem) -> start (co the nem loi)
+// -> neu loi thi goi tearDown tren chinh doi tuong do de don phan da tao.
 @interface SCAppSlot : NSObject
 
 @property (nonatomic, copy, readonly) NSString *bundleID;
 @property (nonatomic, strong, readonly) UIView *containerView;
 @property (nonatomic, strong, readonly) id appViewController;
 @property (nonatomic, weak) id<SCAppSlotDelegate> delegate;
+@property (nonatomic, readonly) BOOL tornDown;
 
 @property (nonatomic) BOOL fitMode;     // YES: bao app tu dan trang theo kich thuoc o; NO: keo gian
 @property (nonatomic) CGFloat fitScale; // ti le thu nho khi fitMode (mac dinh 0.75)
 
 - (instancetype)initWithBundleIdentifier:(NSString *)bundleID;
+- (void)start;                         // co the nem NSException
 - (void)layoutInFrame:(CGRect)frame;
 - (id)sceneHandle;
-- (void)tearDown;
+- (void)tearDown;                      // an toan voi doi tuong dang do; goi nhieu lan khong sao
 
 @end

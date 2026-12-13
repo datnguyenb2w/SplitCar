@@ -67,3 +67,24 @@ Quy ước: mỗi lần sửa ghi rõ **ai sửa** (Claude / ChatGPT / anh), **s
 - **SC-012** (đồng ý một phần, ưu tiên thấp): **để sau**. Phạm vi xoay chỉ trong process của chính app đang trên xe; sẽ xem lại nếu còn giữ cách A.
 - Gốc nhánh: `claude/v0.3.0-probe2` (repo có cả gói chính và Probe).
 - Chưa thử trên máy thật.
+
+## 0.2.5 (Claude, 2026-12-13): sửa theo rà soát v0.2.4 và phản biện của Bơ
+Nhánh `claude/v0.2.5` tách từ `claude/v0.2.4`. **Chưa thử trên máy thật. Bản build CI chỉ để kiểm tra, không phải bản phát hành; chờ Bơ rà soát và chủ dự án đồng ý mới cài.**
+
+- **SC-015** (an toàn, video khi lái): **không sửa** theo quyết định của chủ dự án (13/12). Trạng thái: *chưa đạt tiêu chí an toàn; chủ dự án chấp nhận rủi ro*.
+- **SC-016** (che cuộc gọi): theo dõi cuộc gọi bằng `CXCallObserver` (CallKit chỉ nạp trong SpringBoard). Có cuộc gọi thì tự thu nhỏ, và không cho mở chia đôi trong lúc gọi. Công tắc `hookCallMinimize`. Thêm nút 🏠 "về CarPlay" màu xanh, cố định trên cùng dock (thay nút ⊗).
+- **SC-017** (tạo ô lỗi để app chạy ngầm): tách `init` (an toàn) và `start` (có thể lỗi). Lỗi thì `tearDown` chính đối tượng đang dở.
+- **SC-018** (giải phóng bỏ sót bước): `tearDown` chia 7 bước, mỗi bước một `@try`. Bước đưa app về nền luôn được thử.
+- **SC-019 + SC-028** (kết nối): số thế hệ cho mỗi sự kiện cắm/rút, lệnh hẹn giờ cũ bị bỏ qua. Màn hình xe khác màn hình đang gắn thì giải phóng và dựng lại cửa sổ.
+- **SC-020 + SC-027** (app bị tắt): ngoài `FBSceneMonitor`, thêm bộ kiểm tra mỗi 3 giây (2 lần không thấy scene = app đã tắt). Mỗi ô một timer, tham chiếu yếu, huỷ trong `tearDown`/`dealloc`. Báo app tắt chỉ một lần.
+- **SC-021 + SC-024 + SC-025** (chữ ký hàm):
+  - Hook chỉ cài khi **toàn bộ** type encoding (kiểu trả về + tham số, đã chuẩn hoá) khớp.
+  - Hook khoá máy chọn biến thể `int`/`BOOL` theo encoding thực tế.
+  - Completion block nhận `BOOL`.
+  - Các hàm **trả về void** gọi bằng `objcInvokeV` thay vì ép kiểu trả về object (tránh ARC giữ/thả giá trị rác).
+  - Tự kiểm tra 26 API khi khởi động; thiếu hoặc lệch API lõi thì không host app và báo trên màn hình xe.
+- **SC-022** (cảnh báo xung đột): liệt kê mọi tweak tìm thấy (thêm đường dẫn `/var/jb/usr/lib/TweakInject`). CarBridge chỉ ghi log. SidePlay/CarPlayEnable cảnh báo một lần mỗi phiên.
+- **SC-026** (bộ đếm bỏ sót): cờ `sessionActive`. 2 phiên chia đôi liên tiếp kết thúc bất thường thì vào chế độ an toàn. Bắt được cả crash xảy ra sau mốc 30 giây.
+- **SC-029** (log): giới hạn khoảng 20 dòng/giây (báo số dòng bị bỏ). Log bố cục chỉ ghi khi bố cục thực sự đổi. SplitCar không ghi file log riêng.
+- **SC-030** (giao diện CarPlay): thu nhỏ trả màn hình xe cho CarPlay (cửa sổ chỉ còn 56×56). Không gọi `makeKey` cho cửa sổ SplitCar. Log trạng thái key window khi thu nhỏ để kiểm tra núm xoay / nút vô lăng ở T20.
+- **Không đổi:** SC-012 (hoãn), SC-023 (quy tắc thử: không mở cùng app ở hai nơi). CarBridge giữ độc lập, không sửa hay phân tích.

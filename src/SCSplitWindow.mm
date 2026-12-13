@@ -27,18 +27,20 @@ static id SCCarPlayCADisplay(void)
     return nil;
 }
 
-// Phat hien tweak khac cung dua app len CarPlay (de canh bao xung dot)
-static NSString *SCConflictingTweak(void)
+// SC-022: liet ke MOI tweak khac cung dua app len CarPlay (khong dung lai o ket qua dau tien).
+// Dopamine nap tweak tu /var/jb/usr/lib/TweakInject; /var/jb/Library/MobileSubstrate/DynamicLibraries tro toi do.
+static NSArray<NSString *> *SCOtherCarPlayTweaks(void)
 {
-    NSArray *dirs = @[@"/var/jb/Library/MobileSubstrate/DynamicLibraries", @"/Library/MobileSubstrate/DynamicLibraries"];
+    NSMutableOrderedSet *found = [NSMutableOrderedSet orderedSet];
+    NSArray *dirs = @[@"/var/jb/usr/lib/TweakInject", @"/var/jb/Library/MobileSubstrate/DynamicLibraries", @"/Library/MobileSubstrate/DynamicLibraries"];
     for (NSString *dir in dirs)
         for (NSString *f in [[NSFileManager defaultManager] contentsOfDirectoryAtPath:dir error:nil])
         {
             NSString *l = f.lowercaseString;
             if ([l hasSuffix:@".dylib"] && ([l containsString:@"carbridge"] || [l containsString:@"carplayenable"] || [l containsString:@"sideplay"]))
-                return f.stringByDeletingPathExtension;
+                [found addObject:f.stringByDeletingPathExtension];
         }
-    return nil;
+    return found.array;
 }
 
 typedef NS_ENUM(NSInteger, SCSide) { SCSideLeft = 0, SCSideRight = 1 };
@@ -62,18 +64,28 @@ typedef NS_ENUM(NSInteger, SCSide) { SCSideLeft = 0, SCSideRight = 1 };
 @property (nonatomic) CGRect fullFrame;
 @property (nonatomic) CGPoint bubbleOrigin;
 @property (nonatomic) BOOL expanded;
+@property (nonatomic, weak) UIScreen *carScreen;
+@property (nonatomic, strong) id callObserver;
+@property (nonatomic) BOOL warnedConflicts;
 @end
 
 @implementation SCSplitWindow
 
 + (instancetype)shared { return gShared; }
 
-+ (void)carPlayConnected
+// SC-019/SC-028: neu da co cua so cho DUNG man hinh nay thi giu nguyen; man hinh khac (CarPlay
+// khoi dong lai, cam lai ma khong co thong bao ngat) thi giai phong cua so cu va dung lai.
++ (void)carPlayConnectedToScreen:(UIScreen *)screen
 {
-    if (gShared) return;
+    if (gShared)
+    {
+        if (gShared.carScreen == screen && !gShared.window.hidden) return;
+        SCLog(@"[window] man hinh xe da thay doi -> dung lai cua so");
+        [self carPlayDisconnected];
+    }
     @try
     {
-        gShared = [[SCSplitWindow alloc] init];
+        gShared = [[SCSplitWindow alloc] initWithScreen:screen];
     }
     @catch (NSException *e)
     {
@@ -85,27 +97,75 @@ typedef NS_ENUM(NSInteger, SCSide) { SCSideLeft = 0, SCSideRight = 1 };
 + (void)carPlayDisconnected
 {
     if (!gShared) return;
-    [gShared tearDownSlots];
-    gShared.window.hidden = YES;
+    SCSplitWindow *w = gShared;
     gShared = nil;
+    SCLog(@"[window] ngat ket noi -> giai phong");
+    [w.picker removeFromSuperview];
+    w.picker = nil;
+    [w tearDownSlots];
+    if (w.expanded) SCSessionEnded();
+    w.expanded = NO;
+    @try { if (w.callObserver) ((void (*)(id, SEL, id, id))objc_msgSend)(w.callObserver, NSSelectorFromString(@"setDelegate:queue:"), nil, nil); } @catch (NSException *e) {}
+    w.callObserver = nil;
+    w.window.hidden = YES;
 }
 
-- (instancetype)init
+- (instancetype)initWithScreen:(UIScreen *)screen
 {
     if ((self = [super init]))
     {
         _prefs = [[NSUserDefaults alloc] initWithSuiteName:SC_PREFS_SUITE];
+        _carScreen = screen;
         [self createWindow];
         [self buildUI];
+        [self setupCallObserver];
         [self minimize];
         self.window.hidden = NO;
     }
     return self;
 }
 
+#pragma mark - SC-016: tu thu nho khi co cuoc goi
+
+- (void)setupCallObserver
+{
+    if (!SCHookEnabled(kSCHookCallMinimize)) return;
+    Class c = objc_getClass("CXCallObserver");
+    if (!c) { SCLog(@"[cuoc goi] khong co CXCallObserver -> khong tu thu nho duoc"); return; }
+    @try
+    {
+        self.callObserver = [[c alloc] init];
+        ((void (*)(id, SEL, id, id))objc_msgSend)(self.callObserver, NSSelectorFromString(@"setDelegate:queue:"), self, dispatch_get_main_queue());
+        SCLog(@"[cuoc goi] dang theo doi cuoc goi");
+    }
+    @catch (NSException *e) { SCLog(@"[cuoc goi] loi: %@", e); self.callObserver = nil; }
+}
+
+- (BOOL)hasActiveCall
+{
+    if (!self.callObserver) return NO;
+    @try
+    {
+        for (id call in objcInvoke(self.callObserver, @"calls"))
+            if (!objcInvokeT(call, @"hasEnded", BOOL)) return YES;
+    }
+    @catch (NSException *e) {}
+    return NO;
+}
+
+// CXCallObserverDelegate
+- (void)callObserver:(id)observer callChanged:(id)call
+{
+    if (self.expanded && [self hasActiveCall])
+    {
+        SCLog(@"[cuoc goi] co cuoc goi -> thu nho de lo giao dien cuoc goi cua CarPlay");
+        [self minimize];
+    }
+}
+
 - (void)createWindow
 {
-    UIScreen *carScreen = SCCarPlayScreen();
+    UIScreen *carScreen = self.carScreen ?: SCCarPlayScreen();
     id displayConfiguration = nil;
 
     // Cach 1: lay cau hinh man hinh tu UIScreen cua xe
@@ -206,9 +266,12 @@ typedef NS_ENUM(NSInteger, SCSide) { SCSideLeft = 0, SCSideRight = 1 };
     UIButton *swap = [self dockButtonWithSymbol:@"arrow.left.arrow.right" action:@selector(swapSides)];
     UIButton *ratio = [self dockButtonWithSymbol:@"rectangle.split.2x1" action:@selector(cycleRatio)];
     self.modeButton = [self dockButtonWithSymbol:@"aspectratio" action:@selector(toggleMode)];
-    UIButton *close = [self dockButtonWithSymbol:@"xmark.circle.fill" action:@selector(minimize)];
+    // Nut "ve CarPlay" lon, luon o tren cung (SC-016, SC-030)
+    UIButton *home = [self dockButtonWithSymbol:@"house.fill" action:@selector(minimize)];
+    home.backgroundColor = [UIColor colorWithRed:0.1 green:0.55 blue:0.3 alpha:1];
+    home.layer.cornerRadius = 10;
 
-    NSArray *buttons = @[self.leftAppButton, self.rightAppButton, swap, ratio, self.modeButton, close];
+    NSArray *buttons = @[home, self.leftAppButton, self.rightAppButton, swap, ratio, self.modeButton];
     CGFloat slot = full.size.height / buttons.count;
     for (NSUInteger i = 0; i < buttons.count; i++)
     {
@@ -273,13 +336,28 @@ typedef NS_ENUM(NSInteger, SCSide) { SCSideLeft = 0, SCSideRight = 1 };
 - (void)expand
 {
     if (self.expanded) return;
+    if ([self hasActiveCall])
+    {
+        SCLog(@"[window] dang co cuoc goi -> khong mo chia doi");
+        return;
+    }
     SCLog(@"[window] mo chia doi");
     self.expanded = YES;
+    SCSessionBegan();
     self.bubble.hidden = YES;
     self.window.frame = self.fullFrame;
     self.rootView.hidden = NO;
     self.rootView.alpha = 0;
     [UIView animateWithDuration:0.25 animations:^{ self.rootView.alpha = 1; }];
+
+    // SC-025: thieu/lech API loi -> khong host app, bao ro tren man hinh xe
+    NSString *problem = SCCoreAPIProblem();
+    if (problem)
+    {
+        [self relayout];
+        [self showError:[NSString stringWithFormat:@"Không chia đôi được trên iOS này, thiếu/lệch API: %@", problem]];
+        return;
+    }
 
     NSString *left = [self.prefs stringForKey:kSCLeftApp];
     NSString *right = [self.prefs stringForKey:kSCRightApp];
@@ -289,20 +367,29 @@ typedef NS_ENUM(NSInteger, SCSide) { SCSideLeft = 0, SCSideRight = 1 };
 
     if (!left && !right) [self pickLeft];
 
-    NSString *conflict = SCConflictingTweak();
-    if (conflict)
+    NSArray *others = SCOtherCarPlayTweaks();
+    if (others.count)
     {
-        SCLog(@"[window] CANH BAO: phat hien %@ cung can thiep CarPlay", conflict);
-        [self showError:[NSString stringWithFormat:@"Phát hiện %@ đang cài – có thể xung đột. Nên tắt khi thử SplitCar.", conflict]];
+        SCLog(@"[window] tweak CarPlay khac dang cai: %@", [others componentsJoinedByString:@", "]);
+        NSMutableArray *risky = [NSMutableArray array];
+        for (NSString *n in others)
+            if (![n.lowercaseString containsString:@"carbridge"]) [risky addObject:n];
+        // CarBridge la cau hinh du kien: chi ghi log. SidePlay/CarPlayEnable: canh bao (moi lan mo cua so mot lan).
+        if (risky.count && !self.warnedConflicts)
+        {
+            self.warnedConflicts = YES;
+            [self showError:[NSString stringWithFormat:@"Đang cài %@ – nên tắt khi dùng SplitCar để tránh xung đột.", [risky componentsJoinedByString:@", "]]];
+        }
     }
 }
 
 - (void)minimize
 {
-    SCLog(@"[window] thu nho");
+    SCLog(@"[window] thu nho (key window: %d)", self.window.isKeyWindow);
     [self.picker removeFromSuperview];
     self.picker = nil;
     [self tearDownSlots];
+    if (self.expanded) SCSessionEnded();
     self.expanded = NO;
     self.rootView.hidden = YES;
 
@@ -373,19 +460,21 @@ typedef NS_ENUM(NSInteger, SCSide) { SCSideLeft = 0, SCSideRight = 1 };
     SCLog(@"[window] dat %@ cho ben %@", bundleID, side == SCSideLeft ? @"trai" : @"phai");
     [old tearDown];
 
-    SCAppSlot *slot = nil;
+    if (SCCoreAPIProblem()) return;
+
+    // SC-017: tao doi tuong truoc (an toan), roi moi start (co the loi). Loi thi tearDown CHINH doi tuong do.
+    SCAppSlot *slot = [[SCAppSlot alloc] initWithBundleIdentifier:bundleID];
+    slot.delegate = self;
+    slot.fitMode = [self.prefs boolForKey:kSCFitMode];
+    [self.contentView addSubview:slot.containerView];
     @try
     {
-        slot = [[SCAppSlot alloc] initWithBundleIdentifier:bundleID];
-        slot.delegate = self;
-        slot.fitMode = [self.prefs boolForKey:kSCFitMode];
-        [self.contentView addSubview:slot.containerView];
+        [slot start];
     }
     @catch (NSException *e)
     {
         [self showError:[NSString stringWithFormat:@"%@ — %@", bundleID, e.reason]];
         [slot tearDown];
-        [SCHostedBundleIDs() removeObject:bundleID];
         slot = nil;
     }
 

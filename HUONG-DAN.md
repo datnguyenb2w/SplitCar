@@ -14,7 +14,7 @@ Máy mục tiêu: iPhone X, iOS 16.7.10, Dopamine (rootless).
    - **⇄**: đổi chỗ hai bên
    - **▯▯**: đổi tỉ lệ 50/50 → 60/40 → 40/60
    - **Chế độ hiển thị**: *kéo giãn* (ổn định hơn, hình có thể méo) ↔ *vừa khung* (app tự dàn lại trang, có thể không ăn trên một số app)
-   - **⊗**: đóng chia đôi, trở về CarPlay gốc (bong bóng vẫn còn)
+   - **⊗**: đóng chia đôi, trở về CarPlay gốc (bong bóng vẫn còn). *Từ 0.2.5: thay bằng nút **🏠 về CarPlay** màu xanh ở trên cùng dock.*
 4. App đã chọn được nhớ cho lần sau.
 
 ## Cài đặt
@@ -41,18 +41,27 @@ Cách 2: cài WSL (Ubuntu) rồi cài Theos theo https://theos.dev/docs/installa
 - App có DRM (Netflix…) sẽ hiện màn đen.
 - Một app không thể vừa chạy trên xe vừa trên iPhone; iPhone sẽ hiện "Đang chạy trên màn hình xe".
 
-## Công tắc hook và chế độ an toàn (từ 0.2.3)
+## Công tắc hook và chế độ an toàn (từ 0.2.5)
 File: `/var/mobile/Library/Preferences/vn.splitcar.plist` (mở bằng Filza; file chỉ xuất hiện sau lần dùng đầu tiên, có thể tự tạo).
-- `hookKeepAlive`, `hookRotationGuard`, `hookPlaceholder` (Boolean, mặc định YES). Đặt NO rồi respring để tắt từng nhóm.
-- `safeMode`: tweak tự đặt YES nếu SpringBoard chết 3 lần liền trong vòng 30 giây sau khởi động. Khi đó SplitCar **không cài hook nào trong SpringBoard và không hiện bong bóng**. App đã bị ép hướng xoay từ phiên trước sẽ được trả về hướng mặc định khoảng 3 giây sau khi SpringBoard khởi động. Muốn gỡ sạch hoàn toàn thì gỡ gói bằng Sileo. Sửa thành NO rồi respring để bật lại.
-- Respring tay 3 lần liền trong 30 giây cũng bị tính là lỗi. Mỗi lần respring nên cách nhau hơn 30 giây.
+- `hookKeepAlive`, `hookRotationGuard`, `hookPlaceholder`, `hookCallMinimize` (Boolean, mặc định YES). Đặt NO rồi respring để tắt từng nhóm.
+- `hookCallMinimize`: khi có cuộc gọi, SplitCar tự thu nhỏ để lộ giao diện cuộc gọi của CarPlay, và không cho mở chia đôi trong lúc gọi.
+- `safeMode`: tweak tự đặt YES khi:
+  - SpringBoard chết 3 lần liền trong vòng 30 giây sau khởi động, **hoặc**
+  - 2 phiên chia đôi liên tiếp kết thúc bất thường (crash hoặc respring khi đang chia đôi).
+  Khi đó SplitCar **không cài hook nào trong SpringBoard và không hiện bong bóng**. App bị ép hướng xoay từ phiên trước được trả về hướng mặc định sau khoảng 3 giây. Sửa `safeMode` thành NO rồi respring để bật lại. Muốn gỡ sạch hoàn toàn thì gỡ gói bằng Sileo.
+- Lưu ý: tweak không phân biệt được respring do anh bấm với crash. Respring tay 3 lần trong 30 giây, hoặc respring 2 lần khi đang chia đôi, cũng bị tính là lỗi.
 - Bị respring: tắt lần lượt từng hook để tìm hook gây lỗi, rồi báo lại kèm file crash.
 
+## Tự kiểm tra khi khởi động (từ 0.2.5)
+- Mỗi lần SpringBoard khởi động, tweak kiểm tra chữ ký của khoảng 25 hàm riêng của iOS mà nó dùng. Log có dòng `TU KIEM: x/y API khop`.
+- Thiếu hoặc lệch hàm **lõi**: bong bóng vẫn hiện, nhưng mở chia đôi chỉ báo lỗi đỏ "Không chia đôi được trên iOS này…", không mở app nào. Gửi log (các dòng `TU KIEM LOI`) cho Claude.
+- Hook nào lệch chữ ký thì bị bỏ qua (`BO QUA hook …`), tweak vẫn chạy phần còn lại.
+
 ## Xung đột với tweak khác
-CarBridge, CarPlayEnable, SidePlay cũng đưa app lên CarPlay và can thiệp cùng chỗ với SplitCar. Khi thử SplitCar, nên **tắt các tweak đó** (gỡ tạm, hoặc dùng Choicy để tắt chúng trong SpringBoard). Nếu phát hiện chúng, SplitCar sẽ hiện cảnh báo đỏ trên màn hình xe.
+CarBridge, CarPlayEnable, SidePlay cũng đưa app lên CarPlay và can thiệp cùng chỗ với SplitCar. Khi thử SplitCar, nên **tắt các tweak đó** (gỡ tạm, hoặc dùng Choicy để tắt chúng trong SpringBoard). Từ 0.2.5: CarBridge là cấu hình dự kiến nên chỉ ghi log. SidePlay/CarPlayEnable thì hiện cảnh báo đỏ một lần mỗi phiên. Không mở cùng một app ở CarBridge (hoặc CarPlay gốc) và SplitCar cùng lúc.
 
 ## Đọc log
-Tìm các dòng `[SplitCar]`: `Hook ...` / `BO QUA hook ...` (hook nào chạy được trên iOS của anh), `[window] ...`, `[slot] ...` (tạo, cập nhật, giải phóng từng app).
+Tìm các dòng `[SplitCar]`: `TU KIEM …` (API), `Hook …` / `BO QUA hook …` (hook nào chạy được), `[ket noi] …` (cắm/rút), `[window] …`, `[slot] …` (tạo, cập nhật, giải phóng, kiểm tra app còn sống), `[cuoc goi] …`. Log giới hạn khoảng 20 dòng mỗi giây.
 
 ## Gói thăm dò SplitCar Probe (cho cách B)
 - Gói riêng `vn.splitcar.probe`, chỉ chạy trong process CarPlay. Từ probe2: **thụ động hoàn toàn** (không hook), chỉ đọc thông tin class/hàm và ghi log.

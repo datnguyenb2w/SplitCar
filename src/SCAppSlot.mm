@@ -6,10 +6,16 @@
 @property (nonatomic, strong) id appViewController;
 @property (nonatomic, strong) id application;
 @property (nonatomic, strong) id sceneMonitor;
+@property (nonatomic, strong) NSTimer *livenessTimer;
+@property (nonatomic) int missedLivenessChecks;
+@property (nonatomic) BOOL reportedDeath;
 @property (nonatomic, strong) UIView *loadingView;
 @property (nonatomic) CGRect lastFrame;
+@property (nonatomic) CGRect lastLoggedFrame;
+@property (nonatomic) BOOL lastLoggedFit;
 @property (nonatomic) int currentOrientation;
 @property (nonatomic) BOOL tornDown;
+@property (nonatomic) BOOL addedToHostedSet;
 @end
 
 @implementation SCAppSlot
@@ -25,16 +31,19 @@
         _containerView.clipsToBounds = YES;
         _containerView.backgroundColor = [UIColor blackColor];
         _containerView.layer.cornerRadius = 10.0;
-
-        id appController = objcInvoke(objc_getClass("SBApplicationController"), @"sharedInstance");
-        _application = objcInvoke_1(appController, @"applicationWithBundleIdentifier:", bundleID);
-        SCExpect(_application, @"SBApplication");
-
-        SCLog(@"[slot] tao o cho %@", bundleID);
-        [self setupLoadingView];
-        [self setupLiveAppView];
     }
     return self;
+}
+
+- (void)start
+{
+    id appController = objcInvoke(objc_getClass("SBApplicationController"), @"sharedInstance");
+    self.application = objcInvoke_1(appController, @"applicationWithBundleIdentifier:", self.bundleID);
+    SCExpect(self.application, @"SBApplication");
+
+    SCLog(@"[slot] tao o cho %@", self.bundleID);
+    [self setupLoadingView];
+    [self setupLiveAppView];
 }
 
 #pragma mark - Loading view (icon + vong xoay trong luc app khoi dong)
@@ -45,7 +54,12 @@
     self.loadingView.backgroundColor = [UIColor colorWithWhite:0.08 alpha:1];
     self.loadingView.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
 
-    UIImage *icon = ((id (*)(id, SEL, id, int, CGFloat))objc_msgSend)(objc_getClass("UIImage"), NSSelectorFromString(@"_applicationIconImageForBundleIdentifier:format:scale:"), self.bundleID, 2, [UIScreen mainScreen].scale);
+    UIImage *icon = nil;
+    @try
+    {
+        icon = ((id (*)(id, SEL, id, int, CGFloat))objc_msgSend)(objc_getClass("UIImage"), NSSelectorFromString(@"_applicationIconImageForBundleIdentifier:format:scale:"), self.bundleID, 2, [UIScreen mainScreen].scale);
+    }
+    @catch (NSException *e) {}
     UIImageView *iconView = [[UIImageView alloc] initWithImage:icon];
     iconView.frame = CGRectMake(0, 0, 60, 60);
     iconView.tag = 101;
@@ -74,11 +88,13 @@
 {
     NSString *appIdentifier = self.bundleID;
     [SCHostedBundleIDs() addObject:appIdentifier];
+    self.addedToHostedSet = YES;
 
     id displaySceneManager = objcInvoke(objc_getClass("SBSceneManagerCoordinator"), @"mainDisplaySceneManager");
     SCExpect(displaySceneManager, @"SBMainDisplaySceneManager");
 
-    id sceneLayoutManager = objcInvoke(displaySceneManager, @"_layoutStateManager");
+    id sceneLayoutManager = nil;
+    @try { sceneLayoutManager = objcInvoke(displaySceneManager, @"_layoutStateManager"); } @catch (NSException *e) {}
 
     id mainScreenIdentity = objcInvoke(displaySceneManager, @"displayIdentity");
     SCExpect(mainScreenIdentity, @"FBSDisplayIdentity");
@@ -100,7 +116,7 @@
 
     ((void (*)(id, SEL, BOOL))objc_msgSend)(self.appViewController, NSSelectorFromString(@"setIgnoresOcclusions:"), NO);
     setIvar(self.appViewController, @"_currentMode", @(2));
-    objcInvoke(getIvar(self.appViewController, @"_activationSettings"), @"clearActivationSettings");
+    objcInvokeV(getIvar(self.appViewController, @"_activationSettings"), @"clearActivationSettings");
 
     id sceneUpdateTransaction = ((id (*)(id, SEL, id, BOOL))objc_msgSend)(self.appViewController, NSSelectorFromString(@"_createSceneUpdateTransactionForApplicationSceneEntity:deliveringActions:"), appSceneEntity, YES);
     SCExpect(sceneUpdateTransaction, @"SBApplicationSceneUpdateTransaction");
@@ -108,13 +124,14 @@
     NSMutableArray *transactions = getIvar(self.appViewController, @"_activeTransitions");
     __weak SCAppSlot *weakSelf = self;
     __weak id weakTransaction = sceneUpdateTransaction;
-    void (^completion)(int) = ^(int result) {
-        SCLog(@"[slot] %@: scene transaction xong (result=%d)", appIdentifier, result);
+    // SC-024: tham so completion la BOOL (doc 8 bit thap, dung ABI ke ca khi iOS truyen BOOL)
+    void (^completion)(BOOL) = ^(BOOL result) {
+        SCLog(@"[slot] %@: scene transaction xong (result=%d)", appIdentifier, (int)result);
         id strongTransaction = weakTransaction;
         if (strongTransaction) [transactions removeObject:strongTransaction];
 
-        id processLaunchTransaction = getIvar(strongTransaction, @"_processLaunchTransaction");
-        id appProcess = objcInvoke(processLaunchTransaction, @"process");
+        id appProcess = nil;
+        @try { appProcess = objcInvoke(getIvar(strongTransaction, @"_processLaunchTransaction"), @"process"); } @catch (NSException *e) {}
         void (^afterLaunch)(void) = ^{
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.8 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
                 SCAppSlot *s = weakSelf;
@@ -122,20 +139,20 @@
                 SCLog(@"[slot] %@: app da khoi dong, scene=%@", s.bundleID, objcInvoke([s sceneHandle], @"sceneIfExists") ? @"co" : @"KHONG CO");
                 [s removeLoadingView];
                 [s attachSceneMonitorWithLayoutManager:sceneLayoutManager];
-                // Ap lai kich thuoc/huong sau khi scene da ton tai
+                [s startLivenessTimer];
                 [s layoutInFrame:s.lastFrame force:YES];
             });
         };
         if (appProcess && [appProcess respondsToSelector:NSSelectorFromString(@"_executeBlockAfterLaunchCompletes:")])
-            objcInvoke_1(appProcess, @"_executeBlockAfterLaunchCompletes:", afterLaunch);
+            objcInvokeV_1(appProcess, @"_executeBlockAfterLaunchCompletes:", afterLaunch);
         else
             afterLaunch();
     };
-    objcInvoke_1(sceneUpdateTransaction, @"setCompletionBlock:", completion);
+    objcInvokeV_1(sceneUpdateTransaction, @"setCompletionBlock:", completion);
 
     [transactions addObject:sceneUpdateTransaction];
-    objcInvoke(sceneUpdateTransaction, @"begin");
-    objcInvoke(self.appViewController, @"_createSceneViewController");
+    objcInvokeV(sceneUpdateTransaction, @"begin");
+    objcInvokeV(self.appViewController, @"_createSceneViewController"); // tra ve VC hoac void: goi kieu void, bo qua ket qua (an toan ABI)
 
     id animationFactory = objcInvoke(objc_getClass("SBApplicationSceneView"), @"defaultDisplayModeAnimationFactory");
     id appView = objcInvoke(self.appViewController, @"appView");
@@ -145,36 +162,72 @@
     vcView.backgroundColor = [UIColor clearColor];
     [self.containerView insertSubview:vcView atIndex:0];
 
-    // Neu app cung dang mo tren man hinh iPhone -> hien man hinh "dang chay tren xe"
     if (SCHookEnabled(kSCHookPlaceholder))
         [self drawPlaceholderOnMainScreenCounterpart];
 }
 
+#pragma mark - Phat hien app bi tat (SC-020, SC-027)
+
 - (void)attachSceneMonitorWithLayoutManager:(id)sceneLayoutManager
 {
-    if (self.sceneMonitor || !sceneLayoutManager) return;
+    if (self.sceneMonitor || !sceneLayoutManager || !objc_getClass("FBSceneMonitor")) return;
     @try
     {
         NSString *sceneID = objcInvoke_1(sceneLayoutManager, @"primarySceneIdentifierForBundleIdentifier:", self.bundleID);
         if (!sceneID) return;
         self.sceneMonitor = objcInvoke_1([objc_getClass("FBSceneMonitor") alloc], @"initWithSceneID:", sceneID);
-        objcInvoke_1(self.sceneMonitor, @"setDelegate:", self);
+        objcInvokeV_1(self.sceneMonitor, @"setDelegate:", self);
     }
-    @catch (NSException *e) { SCLog(@"scene monitor loi: %@", e); }
+    @catch (NSException *e) { SCLog(@"scene monitor loi: %@", e); self.sceneMonitor = nil; }
 }
 
 // FBSceneMonitor delegate: app bi tat / crash
 - (void)sceneMonitor:(id)monitor sceneWasDestroyed:(id)scene
 {
-    SCLog(@"%@ da bi tat", self.bundleID);
+    SCLog(@"[slot] %@: FBSceneMonitor bao scene da huy", self.bundleID);
+    [self reportDeath];
+}
+
+// Du phong khi FBSceneMonitor khong co / khong bao: moi 3 giay kiem tra scene con ton tai.
+// SC-027: moi o toi da MOT timer, giu tham chieu yeu, luon huy trong tearDown.
+- (void)startLivenessTimer
+{
+    if (self.livenessTimer || self.tornDown) return;
+    __weak SCAppSlot *weakSelf = self;
+    self.livenessTimer = [NSTimer timerWithTimeInterval:3.0 repeats:YES block:^(NSTimer *t) {
+        SCAppSlot *s = weakSelf;
+        if (!s || s.tornDown) { [t invalidate]; return; }
+        id scene = nil;
+        @try { scene = objcInvoke([s sceneHandle], @"sceneIfExists"); } @catch (NSException *e) {}
+        if (scene) { s.missedLivenessChecks = 0; return; }
+        s.missedLivenessChecks++;
+        SCLog(@"[slot] %@: khong thay scene (%d lan)", s.bundleID, s.missedLivenessChecks);
+        if (s.missedLivenessChecks >= 2) [s reportDeath];
+    }];
+    [[NSRunLoop mainRunLoop] addTimer:self.livenessTimer forMode:NSRunLoopCommonModes];
+}
+
+- (void)stopLivenessTimer
+{
+    [self.livenessTimer invalidate];
+    self.livenessTimer = nil;
+}
+
+- (void)reportDeath
+{
     dispatch_async(dispatch_get_main_queue(), ^{
+        if (self.tornDown || self.reportedDeath) return;
+        self.reportedDeath = YES;
+        [self stopLivenessTimer];
         [self.delegate appSlotAppDidDie:self];
     });
 }
 
 - (id)sceneHandle
 {
-    return self.appViewController ? objcInvoke(self.appViewController, @"sceneHandle") : nil;
+    if (!self.appViewController) return nil;
+    @try { return objcInvoke(self.appViewController, @"sceneHandle"); }
+    @catch (NSException *e) { return nil; }
 }
 
 - (void)drawPlaceholderOnMainScreenCounterpart
@@ -182,13 +235,15 @@
     @try
     {
         id currentSceneHandle = [self sceneHandle];
+        if (!currentSceneHandle) return;
         id mainSceneLayoutController = objcInvoke(objc_getClass("SBMainDisplaySceneLayoutViewController"), @"mainDisplaySceneLayoutViewController");
         for (id appSceneLayoutController in objcInvoke(mainSceneLayoutController, @"appViewControllers"))
         {
             id appSceneController = objcInvoke(appSceneLayoutController, @"_applicationSceneViewController");
             id appSceneView = objcInvoke(appSceneController, @"_sceneView");
-            if ([objcInvoke(appSceneView, @"sceneHandle") isEqual:currentSceneHandle])
-                objcInvoke(appSceneView, @"sc_drawCarPlayPlaceholder");
+            if ([objcInvoke(appSceneView, @"sceneHandle") isEqual:currentSceneHandle] &&
+                [appSceneView respondsToSelector:NSSelectorFromString(@"sc_drawCarPlayPlaceholder")])
+                objcInvokeV(appSceneView, @"sc_drawCarPlayPlaceholder");
         }
     }
     @catch (NSException *e) { SCLog(@"placeholder loi: %@", e); }
@@ -212,10 +267,10 @@
     [self.loadingView viewWithTag:101].center = CGPointMake(w / 2, h / 2 - 20);
     [self.loadingView viewWithTag:102].center = CGPointMake(w / 2, h / 2 + 35);
 
+    if (!self.appViewController) return;
     UIView *vcView = [self.appViewController view];
     vcView.frame = CGRectMake(0, 0, w, h);
 
-    // O dung (cao hon rong) -> app chay doc; o ngang -> app chay ngang
     int orientation = (h >= w * 0.9) ? UIInterfaceOrientationPortrait : UIInterfaceOrientationLandscapeRight;
 
     CGSize phone = [UIScreen mainScreen].bounds.size;
@@ -224,21 +279,26 @@
     CGFloat vw, vh, sx, sy;
     if (self.fitMode)
     {
-        // App duoc bao kich thuoc moi (w/s x h/s) va tu dan trang lai, roi thu nho deu theo ti le s
         CGFloat s = self.fitScale > 0.2 ? self.fitScale : 0.75;
         vw = round(w / s); vh = round(h / s);
         sx = sy = s;
     }
     else
     {
-        // Giu kich thuoc man hinh iPhone va keo gian vao o (co the bi meo)
         vw = (orientation == UIInterfaceOrientationPortrait) ? shortSide : longSide;
         vh = (orientation == UIInterfaceOrientationPortrait) ? longSide : shortSide;
         sx = w / vw; sy = h / vh;
     }
 
-    SCLog(@"[slot] %@: layout o=%@ ao=%.0fx%.0f scale=%.2fx%.2f huong=%d %@", self.bundleID, NSStringFromCGRect(frame), vw, vh, sx, sy, orientation, self.fitMode ? @"vua-khung" : @"keo-gian");
-    [self applySceneSize:CGSizeMake(vw, vh) orientation:orientation];
+    // SC-029: chi ghi log khi bo cuc thuc su doi (tranh hang chuc dong moi lan animate)
+    BOOL changed = !CGRectEqualToRect(frame, self.lastLoggedFrame) || self.fitMode != self.lastLoggedFit;
+    if (changed || force)
+    {
+        self.lastLoggedFrame = frame;
+        self.lastLoggedFit = self.fitMode;
+        SCLog(@"[slot] %@: layout o=%@ ao=%.0fx%.0f scale=%.2fx%.2f huong=%d %@", self.bundleID, NSStringFromCGRect(frame), vw, vh, sx, sy, orientation, self.fitMode ? @"vua-khung" : @"keo-gian");
+        [self applySceneSize:CGSizeMake(vw, vh) orientation:orientation];
+    }
 
     @try
     {
@@ -262,7 +322,6 @@
     }
 }
 
-// Bao cho app biet kich thuoc scene moi (chi co tac dung o che do vua khung)
 - (void)applySceneSize:(CGSize)size orientation:(int)orientation
 {
     @try
@@ -270,18 +329,16 @@
         id appScene = objcInvoke([self sceneHandle], @"sceneIfExists");
         if (!appScene) return;
         id settings = objcInvoke(appScene, @"mutableSettings");
-        // Che do keo gian: tra ve kich thuoc man hinh iPhone; vua khung: kich thuoc moi
         if ([settings respondsToSelector:NSSelectorFromString(@"setFrame:")])
             ((void (*)(id, SEL, CGRect))objc_msgSend)(settings, NSSelectorFromString(@"setFrame:"), CGRectMake(0, 0, size.width, size.height));
         if ([settings respondsToSelector:NSSelectorFromString(@"setInterfaceOrientation:")])
             ((void (*)(id, SEL, long long))objc_msgSend)(settings, NSSelectorFromString(@"setInterfaceOrientation:"), orientation);
         ((void (*)(id, SEL, id, id, id))objc_msgSend)(appScene, NSSelectorFromString(@"updateSettings:withTransitionContext:completion:"), settings, nil, nil);
-        SCLog(@"[slot] %@: cap nhat scene %.0fx%.0f huong=%d", self.bundleID, size.width, size.height, orientation);
     }
     @catch (NSException *e) { SCLog(@"doi kich thuoc scene loi: %@", e); }
 }
 
-#pragma mark - Teardown
+#pragma mark - Teardown (SC-017, SC-018: tung buoc doc lap, an toan voi doi tuong dang do)
 
 - (void)tearDown
 {
@@ -289,48 +346,77 @@
     self.tornDown = YES;
     SCLog(@"[slot] giai phong %@", self.bundleID);
 
-    @try { [self.sceneMonitor invalidate]; } @catch (NSException *e) {}
+    // 1. Dung moi bo theo doi
+    [self stopLivenessTimer];
+    @try { objcInvokeV(self.sceneMonitor, @"invalidate"); } @catch (NSException *e) {}
     self.sceneMonitor = nil;
 
-    // Bo ep huong xoay trong app
-    [[objc_getClass("NSDistributedNotificationCenter") defaultCenter] postNotificationName:SC_ORIENTATION_NOTIFICATION object:self.bundleID userInfo:@{@"orientation": @(-1)}];
-
+    // 2. Bo ep huong xoay trong app
     @try
     {
-        id currentSceneHandle = [self sceneHandle];
-        ((void (*)(id, SEL, long long))objc_msgSend)(self.appViewController, NSSelectorFromString(@"_setCurrentMode:"), 0);
+        [[objc_getClass("NSDistributedNotificationCenter") defaultCenter] postNotificationName:SC_ORIENTATION_NOTIFICATION object:self.bundleID userInfo:@{@"orientation": @(-1)}];
+    }
+    @catch (NSException *e) {}
 
-        // Tra man hinh iPhone ve noi dung song (bo placeholder)
-        id mainSceneLayoutController = objcInvoke(objc_getClass("SBMainDisplaySceneLayoutViewController"), @"mainDisplaySceneLayoutViewController");
-        for (id appSceneLayoutController in objcInvoke(mainSceneLayoutController, @"appViewControllers"))
+    // 3. Bo khoi danh sach host TRUOC khi dua ve nen (de hook FBScene khong giu lai)
+    if (self.addedToHostedSet) [SCHostedBundleIDs() removeObject:self.bundleID];
+
+    id currentSceneHandle = [self sceneHandle];
+
+    // 4. Tat che do hien thi cua view controller
+    if (self.appViewController)
+    {
+        @try { ((void (*)(id, SEL, long long))objc_msgSend)(self.appViewController, NSSelectorFromString(@"_setCurrentMode:"), 0); }
+        @catch (NSException *e) { SCLog(@"teardown buoc 4 loi: %@", e); }
+    }
+
+    // 5. Tra man hinh iPhone ve noi dung song (bo placeholder)
+    if (currentSceneHandle)
+    {
+        @try
         {
-            id appSceneController = objcInvoke(appSceneLayoutController, @"_applicationSceneViewController");
-            id appSceneView = objcInvoke(appSceneController, @"_sceneView");
-            if ([objcInvoke(appSceneView, @"sceneHandle") isEqual:currentSceneHandle])
-                ((void (*)(id, SEL, long long, id, id))objc_msgSend)(appSceneView, NSSelectorFromString(@"setDisplayMode:animationFactory:completion:"), 4, nil, nil);
-        }
-
-        [SCHostedBundleIDs() removeObject:self.bundleID];
-
-        // Dua app ve nen neu no khong dang mo tren iPhone
-        id appScene = objcInvoke(currentSceneHandle, @"sceneIfExists");
-        if (appScene)
-        {
-            id frontmostApp = objcInvoke([UIApplication sharedApplication], @"_accessibilityFrontMostApplication");
-            BOOL onMainScreen = frontmostApp && [objcInvoke(frontmostApp, @"bundleIdentifier") isEqualToString:self.bundleID];
-            if (!onMainScreen)
+            id mainSceneLayoutController = objcInvoke(objc_getClass("SBMainDisplaySceneLayoutViewController"), @"mainDisplaySceneLayoutViewController");
+            for (id appSceneLayoutController in objcInvoke(mainSceneLayoutController, @"appViewControllers"))
             {
-                id settings = objcInvoke(appScene, @"mutableSettings");
-                ((void (*)(id, SEL, BOOL))objc_msgSend)(settings, NSSelectorFromString(@"setBackgrounded:"), YES);
-                ((void (*)(id, SEL, BOOL))objc_msgSend)(settings, NSSelectorFromString(@"setForeground:"), NO);
-                ((void (*)(id, SEL, id, id, id))objc_msgSend)(appScene, NSSelectorFromString(@"updateSettings:withTransitionContext:completion:"), settings, nil, nil);
+                id appSceneController = objcInvoke(appSceneLayoutController, @"_applicationSceneViewController");
+                id appSceneView = objcInvoke(appSceneController, @"_sceneView");
+                if ([objcInvoke(appSceneView, @"sceneHandle") isEqual:currentSceneHandle])
+                    ((void (*)(id, SEL, long long, id, id))objc_msgSend)(appSceneView, NSSelectorFromString(@"setDisplayMode:animationFactory:completion:"), 4, nil, nil);
             }
         }
+        @catch (NSException *e) { SCLog(@"teardown buoc 5 loi: %@", e); }
     }
-    @catch (NSException *e) { SCLog(@"teardown loi: %@", e); }
 
-    [SCHostedBundleIDs() removeObject:self.bundleID];
+    // 6. LUON thu dua app ve nen neu no khong dang mo tren iPhone
+    if (currentSceneHandle)
+    {
+        @try
+        {
+            id appScene = objcInvoke(currentSceneHandle, @"sceneIfExists");
+            if (appScene)
+            {
+                id frontmostApp = objcInvoke([UIApplication sharedApplication], @"_accessibilityFrontMostApplication");
+                BOOL onMainScreen = frontmostApp && [objcInvoke(frontmostApp, @"bundleIdentifier") isEqualToString:self.bundleID];
+                if (!onMainScreen)
+                {
+                    id settings = objcInvoke(appScene, @"mutableSettings");
+                    ((void (*)(id, SEL, BOOL))objc_msgSend)(settings, NSSelectorFromString(@"setBackgrounded:"), YES);
+                    ((void (*)(id, SEL, BOOL))objc_msgSend)(settings, NSSelectorFromString(@"setForeground:"), NO);
+                    ((void (*)(id, SEL, id, id, id))objc_msgSend)(appScene, NSSelectorFromString(@"updateSettings:withTransitionContext:completion:"), settings, nil, nil);
+                    SCLog(@"[slot] %@: da dua ve nen", self.bundleID);
+                }
+            }
+        }
+        @catch (NSException *e) { SCLog(@"teardown buoc 6 loi: %@", e); }
+    }
+
+    // 7. Go view
     [self.containerView removeFromSuperview];
+}
+
+- (void)dealloc
+{
+    [_livenessTimer invalidate];
 }
 
 @end

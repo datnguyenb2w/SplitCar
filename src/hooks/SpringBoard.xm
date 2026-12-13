@@ -54,26 +54,48 @@ static void SCCrashGuard(void)
     });
 }
 
-// SC-003: chi hook khi class VA method ton tai, va so tham so khop.
-// Ghi type encoding vao log de doi chieu chu ky tren iOS 16.7.10.
-static BOOL SCCanHook(NSString *className, NSArray<NSString *> *selectors)
+// SC-026: co "phien chia doi dang mo". Neu SpringBoard khoi dong ma co van bat
+// -> phien truoc ket thuc bat thuong (crash/respring khi dang chia doi).
+void SCSessionBegan(void)
 {
-    Class cls = objc_getClass(className.UTF8String);
-    if (!cls) { SCLog(@"BO QUA hook %@: khong co class", className); return NO; }
-    for (NSString *selName in selectors)
+    [SCPrefs() setBool:YES forKey:@"sessionActive"];
+    [SCPrefs() synchronize];
+}
+
+void SCSessionEnded(void)
+{
+    [SCPrefs() setBool:NO forKey:@"sessionActive"];
+    [SCPrefs() setInteger:0 forKey:@"abnormalSessions"];
+    [SCPrefs() synchronize];
+}
+
+static void SCCheckPreviousSession(void)
+{
+    NSUserDefaults *p = SCPrefs();
+    if (![p boolForKey:@"sessionActive"]) return;
+    NSInteger n = [p integerForKey:@"abnormalSessions"] + 1;
+    [p setInteger:n forKey:@"abnormalSessions"];
+    [p setBool:NO forKey:@"sessionActive"];
+    SCLog(@"Phien chia doi truoc ket thuc bat thuong (lan %ld lien tiep)", (long)n);
+    if (n >= 2 && !SCSafeMode())
     {
-        Method m = class_getInstanceMethod(cls, NSSelectorFromString(selName));
-        if (!m) { SCLog(@"BO QUA hook %@: khong co method %@", className, selName); return NO; }
-        unsigned expected = 2 + (unsigned)[[selName componentsSeparatedByString:@":"] count] - 1;
-        unsigned actual = method_getNumberOfArguments(m);
-        if (actual != expected)
-        {
-            SCLog(@"BO QUA hook %@ %@: so tham so %u, mong doi %u", className, selName, actual, expected);
-            return NO;
-        }
-        SCLog(@"Hook %@ %@ [%s]", className, selName, method_getTypeEncoding(m));
+        SCLog(@"2 phien chia doi lien tiep ket thuc bat thuong -> bat che do an toan");
+        [p setBool:YES forKey:kSCSafeMode];
     }
-    return YES;
+    [p synchronize];
+}
+
+// SC-003/SC-021/SC-025: chi hook khi class, method VA toan bo chu ky (kieu tra ve + tham so) khop.
+static BOOL SCCanHook(NSString *className, NSString *selName, NSArray<NSString *> *expected)
+{
+    NSString *actual = nil;
+    if (SCMethodMatches(className, selName, NO, expected, &actual))
+    {
+        SCLog(@"Hook %@ %@ [%@]", className, selName, actual);
+        return YES;
+    }
+    SCLog(@"BO QUA hook %@ %@: chu ky %@ khong khop %@", className, selName, actual, [expected componentsJoinedByString:@" | "]);
+    return NO;
 }
 
 static NSString *SCBundleIDForScene(id scene)
@@ -88,13 +110,23 @@ static NSString *SCBundleIDForScene(id scene)
     return nil;
 }
 
-static void SCCheckCarPlayScreen(void)
+// SC-028: moi su kien ket noi/ngat co mot so the he. Lenh hen gio cua the he cu bi bo qua,
+// nen cam rut lien tiep chi dan toi MOT lan kiem tra cuoi cung.
+static NSUInteger gConnectionGeneration = 0;
+
+static void SCScheduleCarPlayCheck(double delay, NSString *reason)
 {
-    dispatch_async(dispatch_get_main_queue(), ^{
-        if (SCCarPlayScreen())
-            [SCSplitWindow carPlayConnected];
-        else
-            [SCSplitWindow carPlayDisconnected];
+    NSUInteger gen = ++gConnectionGeneration;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(delay * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        if (gen != gConnectionGeneration)
+        {
+            SCLog(@"[ket noi] bo qua kiem tra cu (%@, the he %lu)", reason, (unsigned long)gen);
+            return;
+        }
+        UIScreen *car = SCCarPlayScreen();
+        SCLog(@"[ket noi] kiem tra (%@): man hinh xe %@", reason, car ? @"CO" : @"KHONG");
+        if (car) [SCSplitWindow carPlayConnectedToScreen:car];
+        else [SCSplitWindow carPlayDisconnected];
     });
 }
 
@@ -110,14 +142,14 @@ static void SCCheckCarPlayScreen(void)
     NSNotificationCenter *nc = [NSNotificationCenter defaultCenter];
     [nc addObserverForName:UIScreenDidConnectNotification object:nil queue:[NSOperationQueue mainQueue] usingBlock:^(NSNotification *note) {
         // Doi CarPlay dung giao dien xong roi moi tao bong bong
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ SCCheckCarPlayScreen(); });
+        SCScheduleCarPlayCheck(3.0, @"man hinh ket noi");
     }];
     [nc addObserverForName:UIScreenDidDisconnectNotification object:nil queue:[NSOperationQueue mainQueue] usingBlock:^(NSNotification *note) {
-        SCCheckCarPlayScreen();
+        SCScheduleCarPlayCheck(0.5, @"man hinh ngat");
     }];
 
     // Truong hop respring khi dang cam CarPlay
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ SCCheckCarPlayScreen(); });
+    SCScheduleCarPlayCheck(5.0, @"SpringBoard khoi dong");
 }
 
 %end
@@ -175,24 +207,42 @@ static void SCCheckCarPlayScreen(void)
 
 %end
 
-%group SB_LOCK
-
-%hook SBSuspendedUnderLockManager
-
-- (int)_shouldBeBackgroundUnderLockForScene:(id)scene withSettings:(id)settings
+// SC-021: kieu tra ve cua ham nay chua chac (int hay BOOL) -> hook thu cong, chon dung bien the theo encoding.
+static long long (*orig_bgLock_q)(id, SEL, id, id);
+static long long hook_bgLock_q(id self, SEL _cmd, id scene, id settings)
 {
-    int result = %orig;
-    if (result)
+    long long r = orig_bgLock_q(self, _cmd, scene, settings);
+    if (r)
     {
         NSString *bid = SCBundleIDForScene(scene);
         if (bid && [SCHostedBundleIDs() containsObject:bid]) return 0;
     }
-    return result;
+    return r;
+}
+static BOOL (*orig_bgLock_B)(id, SEL, id, id);
+static BOOL hook_bgLock_B(id self, SEL _cmd, id scene, id settings)
+{
+    BOOL r = orig_bgLock_B(self, _cmd, scene, settings);
+    if (r)
+    {
+        NSString *bid = SCBundleIDForScene(scene);
+        if (bid && [SCHostedBundleIDs() containsObject:bid]) return NO;
+    }
+    return r;
 }
 
-%end
-
-%end
+static void SCInstallLockHook(void)
+{
+    NSString *cls = @"SBSuspendedUnderLockManager", *sel = @"_shouldBeBackgroundUnderLockForScene:withSettings:";
+    NSString *actual = nil;
+    Class c = objc_getClass(cls.UTF8String);
+    if (SCMethodMatches(cls, sel, NO, @[@"q@:@@"], &actual))
+        MSHookMessageEx(c, NSSelectorFromString(sel), (IMP)hook_bgLock_q, (IMP *)&orig_bgLock_q);
+    else if (SCMethodMatches(cls, sel, NO, @[@"B@:@@"], &actual))
+        MSHookMessageEx(c, NSSelectorFromString(sel), (IMP)hook_bgLock_B, (IMP *)&orig_bgLock_B);
+    else { SCLog(@"BO QUA hook %@ %@: chu ky %@", cls, sel, actual); return; }
+    SCLog(@"Hook %@ %@ [%@]", cls, sel, actual);
+}
 
 // --------------------------------------------------------- Chong crash huong xoay
 %group SB_SCENEVIEW
@@ -280,25 +330,32 @@ static void SCCheckCarPlayScreen(void)
     if (![[[NSBundle mainBundle] bundleIdentifier] isEqualToString:@"com.apple.springboard"]) return;
 
     SCCrashGuard();
+    SCCheckPreviousSession();
 
     // SC-011: moi lan SpringBoard khoi dong (ke ca che do an toan), bao moi app tra huong xoay ve mac dinh.
-    // App con song tu phien truoc (vi du SpringBoard vua crash) se khong bi ket o huong da ep.
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         @try { [[objc_getClass("NSDistributedNotificationCenter") defaultCenter] postNotificationName:SC_RESET_NOTIFICATION object:nil userInfo:nil]; }
         @catch (NSException *e) {}
     });
 
-    // SC-002: che do an toan = khong hook gi, khong tao cua so tren xe
+    // SC-002/SC-026: che do an toan = khong hook gi, khong tao cua so tren xe
     if (SCSafeMode())
     {
         SCLog(@"CHE DO AN TOAN: SplitCar khong hoat dong. Dat safeMode = NO trong vn.splitcar.plist roi respring de bat lai.");
         return;
     }
 
-    SCLog(@"Nap vao SpringBoard 0.2.4 (keepAlive=%d rotation=%d placeholder=%d)",
-          SCHookEnabled(kSCHookKeepAlive), SCHookEnabled(kSCHookRotationGuard), SCHookEnabled(kSCHookPlaceholder));
+    SCLog(@"Nap vao SpringBoard 0.2.5 (keepAlive=%d rotation=%d placeholder=%d callMinimize=%d)",
+          SCHookEnabled(kSCHookKeepAlive), SCHookEnabled(kSCHookRotationGuard), SCHookEnabled(kSCHookPlaceholder), SCHookEnabled(kSCHookCallMinimize));
 
-    if (!SCCanHook(@"SpringBoard", @[@"applicationDidFinishLaunching:"]))
+    // CallKit chi nap trong SpringBoard (SC-016), khong lien ket vao moi app
+    if (SCHookEnabled(kSCHookCallMinimize))
+        dlopen("/System/Library/Frameworks/CallKit.framework/CallKit", RTLD_LAZY);
+
+    // SC-025: tu kiem tra API (chi ghi log + danh dau; viec chan chia doi nam o SCSplitWindow)
+    SCRunSelfCheck();
+
+    if (!SCCanHook(@"SpringBoard", @"applicationDidFinishLaunching:", @[@"v@:@"]))
     {
         SCLog(@"Khong hook duoc SpringBoard -> SplitCar tat.");
         return;
@@ -307,11 +364,11 @@ static void SCCheckCarPlayScreen(void)
 
     if (SCHookEnabled(kSCHookKeepAlive))
     {
-        if (SCCanHook(@"FBScene", @[@"updateSettings:withTransitionContext:completion:"])) %init(SB_FBSCENE);
-        if (SCCanHook(@"SBSuspendedUnderLockManager", @[@"_shouldBeBackgroundUnderLockForScene:withSettings:"])) %init(SB_LOCK);
+        if (SCCanHook(@"FBScene", @"updateSettings:withTransitionContext:completion:", @[@"v@:@@@?"])) %init(SB_FBSCENE);
+        SCInstallLockHook();
     }
-    if (SCHookEnabled(kSCHookRotationGuard) && SCCanHook(@"SBSceneView", @[@"_updateReferenceSize:andOrientation:"]))
+    if (SCHookEnabled(kSCHookRotationGuard) && SCCanHook(@"SBSceneView", @"_updateReferenceSize:andOrientation:", @[@"v@:{CGSize=dd}q"]))
         %init(SB_SCENEVIEW);
-    if (SCHookEnabled(kSCHookPlaceholder) && SCCanHook(@"SBDeviceApplicationSceneView", @[@"setDisplayMode:animationFactory:completion:"]))
+    if (SCHookEnabled(kSCHookPlaceholder) && SCCanHook(@"SBDeviceApplicationSceneView", @"setDisplayMode:animationFactory:completion:", @[@"v@:q@@?"]))
         %init(SB_PLACEHOLDER);
 }
