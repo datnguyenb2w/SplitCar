@@ -102,3 +102,10 @@ Vẫn **chưa thử trên máy thật, chưa phát hành**.
 - **SC-016, SC-030**: đã triển khai, **vẫn mở** cho tới khi T6, T7, T19, T20 chứng minh cuộc gọi, Siri và cảnh báo không bị che.
 - **SC-015**: chưa đạt tiêu chí an toàn. Không thay đổi trong lần này; xem ghi chú mâu thuẫn trong báo cáo phản hồi.
 - **SC-015 (chốt 13/12/2026):** chủ dự án chọn cách hiểu (a): mọi ứng dụng được đưa lên CarPlay, không thêm cơ chế đi vòng mới. **Đóng thảo luận**; đã ghi vào AGENTS.md mục 6b.
+
+### 0.2.5-3 (Claude, 2026-12-13): theo kết quả rà soát độc lập 0.2.5-2 của Bơ
+- **SC-035** (đồng ý, lỗi thật): `calls` trả `nil` thì vòng lặp không chạy và bị hiểu là "không có cuộc gọi". Đã sửa: `calls` nil hoặc không phải mảng, hoặc phần tử không có `hasEnded`, đều coi là **đang có cuộc gọi**.
+- **SC-034** (đồng ý): bộ canh khởi động bắt đầu **trước** khi khởi tạo. **Giới hạn ghi rõ:** nếu khởi tạo treo đồng bộ trên main thread thì bộ canh cũng không chạy được (cùng thread). Khi đó iOS kill SpringBoard, và bộ đếm phiên bất thường (SC-026) ghi nhận.
+- **SC-025** (đồng ý, giới hạn): kiểm tra chữ ký dựa trên type encoding của runtime. Encoding không mô tả đủ mọi chi tiết ABI (bố cục struct lồng, kiểu của block…), nên **đây không phải bộ xác minh ABI hoàn chỉnh**. Chỉ thử trên máy thật mới xác nhận được.
+- **SC-024** (đồng ý, giới hạn): completion không đọc tham số, giảm rủi ro, nhưng **chữ ký thật chưa được xác minh**.
+- **SC-016, SC-030:** vẫn mở, chưa nghiệm thu an toàn.

@@ -44,9 +44,12 @@
     SCExpect(self.application, @"SBApplication");
 
     SCLog(@"[slot] tao o cho %@", self.bundleID);
+    // SC-034: bat dau canh TRUOC khi khoi tao. Gioi han: neu khoi tao treo DONG BO tren main thread
+    // thi bo canh (cung chay tren main thread) khong chay duoc; truong hop do iOS watchdog se kill
+    // SpringBoard va bo dem phien bat thuong (SC-026) se ghi nhan.
+    [self startLaunchWatchdog];
     [self setupLoadingView];
     [self setupLiveAppView];
-    [self startLaunchWatchdog];
 }
 
 // SC-034: neu sau 20 giay app van chua khoi dong xong (completion khong ve / treo) thi bao loi

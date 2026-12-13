@@ -158,8 +158,18 @@ typedef NS_ENUM(NSInteger, SCSide) { SCSideLeft = 0, SCSideRight = 1 };
     if (!self.callObserver) return YES;
     @try
     {
-        for (id call in objcInvoke(self.callObserver, @"calls"))
+        id calls = objcInvoke(self.callObserver, @"calls");
+        // SC-035: calls nil / khong phai mang -> khong xac dinh -> coi nhu dang co cuoc goi
+        if (![calls isKindOfClass:[NSArray class]])
+        {
+            SCLog(@"[cuoc goi] calls = %@ -> khong xac dinh, coi nhu dang co cuoc goi", calls);
+            return YES;
+        }
+        for (id call in (NSArray *)calls)
+        {
+            if (![call respondsToSelector:NSSelectorFromString(@"hasEnded")]) return YES;
             if (!objcInvokeT(call, @"hasEnded", BOOL)) return YES;
+        }
         return NO;
     }
     @catch (NSException *e)
