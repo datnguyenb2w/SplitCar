@@ -136,3 +136,16 @@ Chỉ sửa SC-036; không đổi hook, giao diện, cách host app hay cơ ch�
 - **SC-036.6** (đồng ý): ghi rõ trong header và HUONG-DAN rằng bộ lọc chỉ che UUID/hex dài, **không phải ẩn danh toàn diện**.
 - HUONG-DAN: sửa câu mâu thuẫn "SplitCar không ghi file log riêng".
 - Lọc định danh chuyển xuống hàng đợi, không tốn thời gian của thread gọi.
+
+## Kết quả thử trên máy thật: T1 với 0.2.5-5 (chủ dự án, 13/12/2026)
+- iPhone10,6, iOS 16.7.10 (20H350). Header log xác nhận đúng `commit 7f79ee4a9fd6`.
+- Tự kiểm tra **24/27 API khớp**; **5/5 hook** cài được với chữ ký chính xác. Hook khoá máy có chữ ký `B@:@@` (BOOL). **SC-021 đóng** (Bơ chấp nhận cho thiết bị đang thử).
+- Thiếu `-[SBMainDisplaySceneManager _sceneIdentityForApplication:createPrimaryIfRequired:]` (lõi) → chia đôi bị khoá. Thiếu `_layoutStateManager` và class `SBMainDisplaySceneLayoutViewController` (phụ).
+- CarPlay chưa cắm khi ghi log, nên chưa xác minh bong bóng đỏ và hành vi khoá.
+
+## 0.2.5-6 (Claude, 2026-12-13): chỉ chẩn đoán cho SC-038
+Bơ đồng ý về nguyên tắc, chủ dự án duyệt. **Không gọi hàm mới nào, không đổi hook, giao diện, cơ chế an toàn, SC-036.**
+- Khi tự kiểm tra thấy thiếu API host, ghi **một lần** khối `CHAN DOAN SC-038`: tên method có chữ "scene"/"identity" kèm chữ ký, của `SBMainDisplaySceneManager` cùng các lớp cha, `SBApplication`, `SBApplicationSceneHandleRequest`, `FBSSceneIdentity`. Tối đa 100 dòng. **Chỉ đọc metadata, không gọi method.**
+- Khối được ghi thành **một mục duy nhất** vào file log, không qua giới hạn 20 dòng/giây của `SCLog`, nên không bị mất dòng như Bơ lưu ý (SC-029).
+- HUONG-DAN: thêm mục "Giới hạn đã biết trên iOS 16.7.10".
+- SC-037 và việc chọn/gọi hàm thay thế (SC-038) để dành cho 0.2.5-7, sau khi có dữ liệu.

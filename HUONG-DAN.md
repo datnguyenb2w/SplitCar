@@ -63,6 +63,12 @@ File: `/var/mobile/Library/Preferences/vn.splitcar.plist` (mở bằng Filza; fi
 ## Xung đột với tweak khác
 CarBridge, CarPlayEnable, SidePlay cũng đưa app lên CarPlay và can thiệp cùng chỗ với SplitCar. Khi thử SplitCar, nên **tắt các tweak đó** (gỡ tạm, hoặc dùng Choicy để tắt chúng trong SpringBoard). Từ 0.2.5: CarBridge là cấu hình dự kiến nên chỉ ghi log. SidePlay/CarPlayEnable thì hiện cảnh báo đỏ một lần mỗi phiên. Không mở cùng một app ở CarBridge (hoặc CarPlay gốc) và SplitCar cùng lúc.
 
+## Giới hạn đã biết trên iOS 16.7.10 (kết quả T1, 13/12/2026)
+- Thiếu hàm tạo scene `_sceneIdentityForApplication:createPrimaryIfRequired:` (Apple bỏ từ iOS 16.3), nên **chia đôi đang bị khoá (bong bóng đỏ)**, chờ bản 0.2.5-7.
+- Thiếu `SBMainDisplaySceneLayoutViewController`: chữ "Đang chạy trên màn hình xe" trên iPhone (placeholder) không hoạt động.
+- Thiếu `_layoutStateManager`: không gắn được `FBSceneMonitor`; việc phát hiện app bị tắt dựa vào bộ kiểm tra mỗi 3 giây.
+- Từ 0.2.5-6: khi thiếu hàm lõi, file log có thêm một khối `CHAN DOAN SC-038` liệt kê các hàm liên quan (chỉ đọc tên, không gọi). Gửi khối này cho Claude.
+
 ## Lấy log bằng Filza (từ 0.2.5-4)
 - Thư mục: `/var/mobile/Library/Logs/SplitCar/`. File `splitcar-<ngày giờ>-<PID>.log`, mỗi lần SpringBoard khởi động một file mới (tên không trùng).
 - Giữ tối đa 5 file × 2 MB (kể cả dòng báo cắt), tự xoá file `splitcar-*.log` cũ nhất. **Không đụng** tới `probe-*.log` hay `.dumped-*`. Nếu không xoá được file cũ, SplitCar **không tạo thêm file** trong lần chạy đó.

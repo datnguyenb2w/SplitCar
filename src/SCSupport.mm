@@ -124,6 +124,7 @@ static const SCApiSpec kSpecs[] = {
     {"CXCallObserver", "setDelegate:queue:", NO, "v@:@@", 0},
 };
 
+static void SCDumpSceneSelectors(void);
 static NSString *gHostProblem = nil, *gWindowProblem = nil;
 static BOOL gIconAPIOK = NO;
 static BOOL gSelfCheckDone = NO;
@@ -151,7 +152,62 @@ void SCRunSelfCheck(void)
     SCLog(@"TU KIEM: %d/%d API khop (cua so: %lu loi, host: %lu loi, phu: %lu)", ok, total,
           (unsigned long)winFails.count, (unsigned long)hostFails.count, (unsigned long)optFails.count);
     if (winFails.count) gWindowProblem = [winFails componentsJoinedByString:@"; "];
-    if (hostFails.count) gHostProblem = [hostFails componentsJoinedByString:@"; "];
+    if (hostFails.count)
+    {
+        gHostProblem = [hostFails componentsJoinedByString:@"; "];
+        SCDumpSceneSelectors(); // SC-038: chi khi thieu API host, mot lan moi lan chay
+    }
+}
+
+// SC-038 (giai doan chan doan, 0.2.5-6): khi THIEU API host, ghi MOT LAN vao log danh sach ten method
+// co chu "scene" hoac "identity" kem chu ky, de chon ham thay the dua tren du lieu that.
+// CHI DOC metadata (ten + type encoding), KHONG goi method nao. Toi da 100 dong.
+// Ghi thanh MOT khoi duy nhat qua SCFileLogWrite (khong qua gioi han 20 dong/giay cua SCLog, SC-029),
+// va mot khoi NSLog.
+static void SCDumpSceneSelectors(void)
+{
+    @try
+    {
+        static const int kMaxLines = 100;
+        NSMutableArray<NSString *> *lines = [NSMutableArray array];
+        __block int skipped = 0;
+        void (^add)(NSString *) = ^(NSString *l) { if ((int)lines.count < kMaxLines) [lines addObject:l]; else skipped++; };
+
+        void (^dumpClass)(Class, NSString *) = ^(Class cls, NSString *label) {
+            for (int meta = 1; meta >= 0; meta--)
+            {
+                unsigned int n = 0;
+                Method *ms = class_copyMethodList(meta ? object_getClass(cls) : cls, &n);
+                NSMutableArray *found = [NSMutableArray array];
+                for (unsigned int i = 0; i < n; i++)
+                {
+                    NSString *sel = NSStringFromSelector(method_getName(ms[i]));
+                    NSString *low = sel.lowercaseString;
+                    if ([low containsString:@"scene"] || [low containsString:@"identity"])
+                        [found addObject:[NSString stringWithFormat:@"  %c[%@ %@] %s", meta ? '+' : '-', label, sel, method_getTypeEncoding(ms[i]) ?: "?"]];
+                }
+                free(ms);
+                [found sortUsingSelector:@selector(compare:)];
+                for (NSString *l in found) add(l);
+            }
+        };
+
+        // SBMainDisplaySceneManager va cac lop cha (truoc NSObject)
+        for (Class c = objc_getClass("SBMainDisplaySceneManager"); c && c != [NSObject class]; c = class_getSuperclass(c))
+            dumpClass(c, @(class_getName(c)));
+        for (NSString *name in @[@"SBApplication", @"SBApplicationSceneHandleRequest", @"FBSSceneIdentity"])
+        {
+            Class c = objc_getClass(name.UTF8String);
+            if (c) dumpClass(c, name); else add([NSString stringWithFormat:@"  (khong co class %@)", name]);
+        }
+
+        NSString *block = [NSString stringWithFormat:@"[SplitCar] CHAN DOAN SC-038: method co 'scene'/'identity' (%lu dong%@; chi doc metadata, khong goi):\n%@",
+                           (unsigned long)lines.count, skipped ? [NSString stringWithFormat:@", bo %d dong vi vuot 100", skipped] : @"",
+                           [lines componentsJoinedByString:@"\n"]];
+        NSLog(@"%@", block);
+        SCFileLogWrite(block);
+    }
+    @catch (NSException *e) { SCLog(@"CHAN DOAN SC-038 loi: %@", e); }
 }
 
 NSString *SCCoreAPIProblem(void) { SCRunSelfCheck(); return gHostProblem; }
