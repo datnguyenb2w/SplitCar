@@ -14,8 +14,45 @@ File này dành cho mọi trợ lý AI tham gia dự án (Claude, ChatGPT/Codex�
 | **Anh (chủ dự án)** | Quyết định cuối, duyệt và merge, cài thử trên máy thật | — |
 | **Claude** | Viết, sửa code; đẩy lên nhánh `claude/...`; cập nhật CHANGELOG và tài liệu | Merge vào nhánh chính; sửa khi chưa trình bày phương án với anh nếu đó là thay đổi lớn |
 | **ChatGPT** | Review / kiểm tra tĩnh; đề xuất | **Sửa bất kỳ file nào khi chưa hỏi ý anh** |
+| **Codex** | Rà soát code độc lập, chỉ đọc (xem mục 2b) | Sửa, commit, push, merge, phát hành (xem mục 2b) |
 
 Mỗi lần **chỉ một bên sửa code**. Không hai AI cùng sửa một nhánh.
+
+## 2b. Codex: rà soát code độc lập (từ 13/12/2026)
+Bơ đề xuất, chủ dự án duyệt.
+
+Codex được làm:
+- Chỉ đọc repository và rà soát.
+- Rà soát **đúng commit SHA** mà chủ dự án hoặc Claude chỉ định.
+- Đọc mã nguồn, diff, tài liệu, lịch sử commit và kết quả CI.
+- Phân tích lỗi logic, ABI, race condition, vòng đời đối tượng, bộ nhớ, khả năng khôi phục và bảo mật.
+- Ghi mọi phát hiện kèm căn cứ, **file:dòng**, mức độ nghiêm trọng và điều kiện tái hiện (nếu xác định được).
+- Phân biệt rõ **lỗi đã xác nhận**, **rủi ro tiềm ẩn** và **giả định chưa kiểm chứng**.
+
+Codex không được làm:
+- Sửa file, tạo nhánh, commit, push hoặc merge.
+- Cập nhật nguồn Sileo hoặc phát hành gói .deb.
+- SSH vào iPhone.
+- Truy cập hoặc tiết lộ thông tin xác thực.
+- Tự ý chạy script chưa được xác minh.
+- Mở rộng phạm vi sửa đổi.
+- Vô hiệu hoá cơ chế an toàn.
+- Coi CI thành công hay rà soát tĩnh đạt là bằng chứng nghiệm thu khi chạy thật.
+
+Chủ dự án là người phê duyệt cuối cùng.
+
+**Các giới hạn trên phải được bảo đảm bằng quyền truy cập thực tế, không chỉ bằng nội dung tài liệu này:**
+- Codex chỉ có quyền đọc repo `SplitCar`.
+- Codex không có quyền vào repo `splitcar-repo` (nguồn Sileo).
+
+Quy trình phối hợp:
+1. Claude viết code và commit lên nhánh `claude/...`.
+2. Codex rà soát kỹ thuật commit đó.
+3. Bơ tổng hợp và phản biện.
+4. Chủ dự án phê duyệt.
+5. Kiểm thử có kiểm soát khi xe đỗ.
+
+Giữ nguyên nguyên tắc: mỗi lần chỉ một bên sửa code.
 
 ## 3. Nhánh và phiên bản
 - Mỗi phiên bản một nhánh: `claude/vX.Y.Z` (hoặc `chatgpt/vX.Y.Z` nếu anh cho phép ChatGPT sửa).

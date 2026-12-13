@@ -188,3 +188,12 @@ Công tắc `diagDryRun`, mặc định BẬT.
 
 ### Kết quả thử trên xe
 Chưa có.
+
+## Tài liệu (Claude, 2026-12-13): thêm vai trò Codex vào AGENTS.md
+Bơ đề xuất, chủ dự án duyệt. Chỉ sửa tài liệu, không đổi code, version giữ nguyên 0.2.5-7.
+- Thêm Codex vào bảng vai trò (mục 2) và mục **2b**:
+  - Codex chỉ đọc, chỉ rà soát.
+  - Mỗi phát hiện ghi kèm file:dòng và phân loại.
+  - Không sửa, push, merge, phát hành, không SSH.
+- Quy trình phối hợp mới: Claude viết code → Codex rà soát → Bơ tổng hợp → chủ dự án duyệt → thử khi xe đỗ.
+- Ghi chú về thiết bị: iPhone thử nghiệm chỉ dùng sim data, **không gọi điện thường được**. Thử SC-016 (cuộc gọi) bằng FaceTime âm thanh hoặc cuộc gọi qua app. Khi gửi log phải ghi rõ cuộc gọi đến từ app nào.
