@@ -349,6 +349,8 @@ static void SCInstallLockHook(void)
 
     SCCrashGuard();
     SCCheckPreviousSession();
+    // SC-036.5: trang thai SAU kiem tra crash/phien (header file log ghi trang thai BAN DAU)
+    SCLog(@"[khoi dong] safeMode sau kiem tra = %d", SCSafeMode());
 
     // SC-011: moi lan SpringBoard khoi dong (ke ca che do an toan), bao moi app tra huong xoay ve mac dinh.
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{

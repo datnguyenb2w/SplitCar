@@ -123,3 +123,16 @@ Thiết kế đã được Bơ chấp thuận có điều kiện, chủ dự án
 - Lọc định danh: UUID và chuỗi hex ≥ 24 ký tự (ví dụ thư mục preboot của Dopamine) được thay bằng `<id>` trong mọi dòng, kể cả nội dung ngoại lệ. Header không có UDID, serial hay tên máy (yêu cầu 10).
 - `Makefile` nhúng `SC_VERSION` (đọc từ `control`) và `SC_COMMIT` (`git describe --always --dirty --abbrev=12`). Không có git thì ghi `unknown`. Build có thay đổi chưa commit sẽ mang hậu tố `-dirty` (yêu cầu 11).
 - Công tắc mới `fileLog` (mặc định BẬT). Cập nhật `control`, `Makefile`, HUONG-DAN (yêu cầu 12).
+
+### 0.2.5-5 (Claude, 2026-12-13): sửa SC-036 theo rà soát độc lập 0.2.5-4 của Bơ
+Chỉ sửa SC-036; không đổi hook, giao diện, cách host app hay cơ chế an toàn. Chưa thử trên máy thật.
+- **SC-036.1** (đồng ý): tên file `splitcar-<ngày giờ>-<PID>.log`, mở bằng `O_EXCL`; trùng thì thêm hậu tố `-1`…`-9`. Mỗi phiên một file mới, `gBytes` luôn đúng.
+- **SC-036.2** (đồng ý):
+  - Giữ chỗ 256 byte cho dòng báo cắt **bên trong** giới hạn 2 MB.
+  - Không xoá được file cũ (hoặc không đọc được thư mục) thì **không tạo file mới**, tắt ghi file cho lần chạy đó.
+- **SC-036.3** (đồng ý): `SCFileLogStart` chỉ đọc cài đặt, dựng header và tạo hàng đợi. Tạo thư mục, xoay vòng, tạo bộ lọc, mở file đều chạy **trên hàng đợi**; mọi lỗi ở đó chỉ tắt ghi file.
+- **SC-036.4** (đồng ý): trạng thái dùng chung dùng C11 atomics (`atomic_bool gAccepting`, `atomic_int` cho số dòng chờ/bị bỏ, release/acquire khi công bố hàng đợi). `fd`, số byte, cờ tắt chỉ truy cập trên hàng đợi nối tiếp. Khởi động bằng `dispatch_once`.
+- **SC-036.5** (đồng ý): header ghi `safeMode(ban dau, truoc kiem tra crash)`. Ngay sau kiểm tra crash/phiên, SpringBoard ghi `[khoi dong] safeMode sau kiem tra = …`. Định dạng log tăng lên 2.
+- **SC-036.6** (đồng ý): ghi rõ trong header và HUONG-DAN rằng bộ lọc chỉ che UUID/hex dài, **không phải ẩn danh toàn diện**.
+- HUONG-DAN: sửa câu mâu thuẫn "SplitCar không ghi file log riêng".
+- Lọc định danh chuyển xuống hàng đợi, không tốn thời gian của thread gọi.

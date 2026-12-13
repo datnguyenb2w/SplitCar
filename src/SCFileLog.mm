@@ -1,21 +1,24 @@
 // SC-036: ghi log SplitCar ra file van ban de doc bang Filza khi kiem thu tren may that.
 //
-// Yeu cau (thiet ke da duoc Bo chap thuan, 13/12/2026):
-// - Chi chay trong SpringBoard (SCFileLogStart chi duoc goi tu SpringBoard.xm).
-// - Thu muc /var/mobile/Library/Logs/SplitCar/, file splitcar-<ngay gio>.log.
-// - Toi da 5 file x 2 MB. Xoay vong CHI xoa file "splitcar-*.log"; khong dung toi probe-*.log, .dumped-*.
-// - Kiem tra loi mo / ghi / ghi thieu / dong bang ma tra ve cua POSIX (khong chi dua vao @try).
-// - Loi bat ky -> tat ghi file cho den het lan chay nay, khong thu lai.
-// - Ghi tren hang doi noi tiep rieng, KHONG chan main thread. Hang doi co gioi han (toi da 256 dong
-//   cho ghi); vuot thi bo dong va dem lai.
-// - Ghi truc tiep bang write(2), khong dem trong process. Khi process crash dot ngot, cac dong con
-//   nam trong hang doi (chua ghi) se bi mat.
-// - Loc dinh danh: UUID, chuoi hex dai (vi du thu muc preboot cua Dopamine) duoc thay bang <id>.
+// Yeu cau (thiet ke Bo chap thuan 13/12/2026, sua theo ra soat 0.2.5-4):
+// - Chi chay trong SpringBoard (SCFileLogStart chi goi tu SpringBoard.xm).
+// - /var/mobile/Library/Logs/SplitCar/splitcar-<ngay gio>-<pid>[-n].log, ten DUY NHAT moi phien (SC-036.1).
+// - Toi da 5 file x 2 MB, ke ca dong thong bao cat (SC-036.2). Xoay vong CHI xoa "splitcar-*.log".
+//   Neu khong xoa duoc file cu de giu tong <= 5 file thi KHONG tao file moi (SC-036.2).
+// - Tao thu muc, xoay vong, mo file deu chay tren hang doi rieng; SpringBoard khoi dong khong cho
+//   thao tac file nao (SC-036.3).
+// - Trang thai dung chung giua cac thread dung C11 atomics (SC-036.4); fd va so byte chi truy cap
+//   tren hang doi noi tiep.
+// - Kiem tra loi mo/ghi/ghi thieu/dong bang ma tra ve POSIX. Loi -> tat ghi file cho het lan chay.
+// - Hang doi toi da 256 dong cho ghi; vuot thi bo va dem lai.
+// - Ghi thang bang write(2). Crash dot ngot co the mat cac dong con trong hang doi.
+// - Loc UUID va chuoi hex dai. Day KHONG phai co che an danh toan dien (SC-036.6).
 
 #import "common.h"
 #import <fcntl.h>
 #import <unistd.h>
 #import <errno.h>
+#import <stdatomic.h>
 #import <sys/utsname.h>
 #import <sys/sysctl.h>
 
@@ -24,8 +27,9 @@
 #define SC_LOG_SUFFIX       @".log"
 #define SC_LOG_MAX_FILES    5
 #define SC_LOG_MAX_BYTES    (2 * 1024 * 1024)
+#define SC_LOG_NOTE_RESERVE 256          // cho danh cho dong thong bao cat, nam TRONG gioi han 2 MB
 #define SC_LOG_MAX_PENDING  256
-#define SC_LOG_FORMAT       1
+#define SC_LOG_FORMAT       2
 
 #ifndef SC_COMMIT
 #define SC_COMMIT "unknown"
@@ -34,43 +38,45 @@
 #define SC_VERSION "unknown"
 #endif
 
-static dispatch_queue_t gQueue = NULL;
-static int gFD = -1;                       // chi truy cap tren gQueue
-static unsigned long long gBytes = 0;      // chi truy cap tren gQueue
-static volatile BOOL gEnabled = NO;        // doc tu moi thread, ghi tren gQueue (hoac luc khoi dong)
-static volatile int32_t gPending = 0;
-static volatile int32_t gDroppedQueue = 0;
+// --- Trang thai dung chung giua cac thread (SC-036.4)
+static atomic_bool gAccepting = false;     // nhan dong moi vao hang doi
+static atomic_int gPending = 0;
+static atomic_int gDroppedQueue = 0;
+static dispatch_queue_t gQueue = NULL;     // gan MOT lan, truoc khi gAccepting = true (release/acquire)
+
+// --- Chi truy cap tren gQueue
+static int gFD = -1;
+static unsigned long long gBytes = 0;
+static BOOL gDisabled = NO;
 static NSRegularExpression *gRedactUUID = nil, *gRedactHex = nil;
 
-#pragma mark - Loc dinh danh (yeu cau 10)
+#pragma mark - Loc dinh danh (gioi han: khong phai an danh toan dien)
 
 static NSString *SCRedact(NSString *s)
 {
-    if (!s.length) return s;
+    if (!s.length || !gRedactUUID || !gRedactHex) return s;
     @try
     {
         NSString *r = [gRedactUUID stringByReplacingMatchesInString:s options:0 range:NSMakeRange(0, s.length) withTemplate:@"<id>"];
-        r = [gRedactHex stringByReplacingMatchesInString:r options:0 range:NSMakeRange(0, r.length) withTemplate:@"<id>"];
-        return r;
+        return [gRedactHex stringByReplacingMatchesInString:r options:0 range:NSMakeRange(0, r.length) withTemplate:@"<id>"];
     }
     @catch (NSException *e) { return @"(dong log bi bo do loi khi loc dinh danh)"; }
 }
 
-#pragma mark - Ghi (chay tren gQueue)
+#pragma mark - Ghi (chi chay tren gQueue)
 
-// Tat ghi file vinh vien cho lan chay nay (yeu cau 4)
 static void SCFileLogDisable(const char *why, int err)
 {
+    atomic_store(&gAccepting, false);
+    gDisabled = YES;
     if (gFD >= 0)
     {
         if (close(gFD) != 0) NSLog(@"[SplitCar] file log: dong file loi (errno %d)", errno);
         gFD = -1;
     }
-    gEnabled = NO;
     NSLog(@"[SplitCar] file log: TAT cho lan chay nay (%s, errno %d)", why, err);
 }
 
-// Ghi day du buffer, xu ly ghi thieu va EINTR (yeu cau 3). Tra ve NO neu loi.
 static BOOL SCWriteAll(const char *buf, size_t len)
 {
     size_t done = 0;
@@ -83,11 +89,7 @@ static BOOL SCWriteAll(const char *buf, size_t len)
             SCFileLogDisable("ghi loi", errno);
             return NO;
         }
-        if (n == 0)
-        {
-            SCFileLogDisable("ghi thieu (0 byte)", 0);
-            return NO;
-        }
+        if (n == 0) { SCFileLogDisable("ghi thieu (0 byte)", 0); return NO; }
         done += (size_t)n;
     }
     return YES;
@@ -95,14 +97,15 @@ static BOOL SCWriteAll(const char *buf, size_t len)
 
 static void SCWriteLineOnQueue(NSString *line)
 {
-    if (!gEnabled || gFD < 0) return;
+    if (gDisabled || gFD < 0) return;
     NSData *d = [line dataUsingEncoding:NSUTF8StringEncoding allowLossyConversion:YES];
     if (!d) return;
 
-    if (gBytes + d.length + 1 > SC_LOG_MAX_BYTES)
+    // SC-036.2: luon chua cho cho dong thong bao cat, de tong file khong vuot 2 MB
+    if (gBytes + d.length + 1 > SC_LOG_MAX_BYTES - SC_LOG_NOTE_RESERVE)
     {
         const char *note = "\n(FILE LOG BI CAT: dat gioi han 2 MB; cac dong sau chi con trong log he thong)\n";
-        SCWriteAll(note, strlen(note));
+        if (gBytes + strlen(note) <= SC_LOG_MAX_BYTES) SCWriteAll(note, strlen(note));
         SCFileLogDisable("dat gioi han 2 MB", 0);
         return;
     }
@@ -127,36 +130,37 @@ static NSString *SCTimestamp(void)
 
 void SCFileLogWrite(NSString *msg)
 {
-    if (!gEnabled || !gQueue || !msg) return;
+    if (!msg || !atomic_load_explicit(&gAccepting, memory_order_acquire)) return;
+    dispatch_queue_t q = gQueue; // da gan truoc khi gAccepting = true
 
-    // Hang doi co gioi han (yeu cau 5)
-    if (__sync_add_and_fetch(&gPending, 1) > SC_LOG_MAX_PENDING)
+    if (atomic_fetch_add(&gPending, 1) >= SC_LOG_MAX_PENDING)
     {
-        __sync_sub_and_fetch(&gPending, 1);
-        __sync_add_and_fetch(&gDroppedQueue, 1);
+        atomic_fetch_sub(&gPending, 1);
+        atomic_fetch_add(&gDroppedQueue, 1);
         return;
     }
-    NSString *line = [NSString stringWithFormat:@"%@ %@", SCTimestamp(), SCRedact(msg)];
-    dispatch_async(gQueue, ^{
+    NSString *stamp = SCTimestamp();
+    dispatch_async(q, ^{
         @autoreleasepool
         {
-            int32_t dropped = __sync_lock_test_and_set(&gDroppedQueue, 0);
+            int dropped = atomic_exchange(&gDroppedQueue, 0);
             if (dropped > 0)
                 SCWriteLineOnQueue([NSString stringWithFormat:@"%@ [SplitCar] (bo %d dong vi hang doi ghi file day)", SCTimestamp(), dropped]);
-            SCWriteLineOnQueue(line);
+            // Loc dinh danh tren hang doi (khong ton thoi gian cua thread goi)
+            SCWriteLineOnQueue([NSString stringWithFormat:@"%@ %@", stamp, SCRedact(msg)]);
         }
-        __sync_sub_and_fetch(&gPending, 1);
+        atomic_fetch_sub(&gPending, 1);
     });
 }
 
-#pragma mark - Khoi dong
+#pragma mark - Mo file (chay tren gQueue - SC-036.3)
 
-// Xoay vong: CHI xet file splitcar-*.log, xoa file cu nhat cho toi khi con (MAX - 1) file (yeu cau 2)
-static void SCRotate(NSFileManager *fm)
+// Tra ve NO neu khong dua duoc so file splitcar-*.log ve <= (MAX - 1)
+static BOOL SCRotate(NSFileManager *fm)
 {
     NSError *err = nil;
     NSArray *all = [fm contentsOfDirectoryAtPath:SC_LOG_DIR error:&err];
-    if (!all) return;
+    if (!all) { NSLog(@"[SplitCar] file log: khong doc duoc thu muc (%@)", err.localizedDescription); return NO; }
     NSMutableArray *mine = [NSMutableArray array];
     for (NSString *f in all)
         if ([f hasPrefix:SC_LOG_PREFIX] && [f hasSuffix:SC_LOG_SUFFIX]) [mine addObject:f];
@@ -165,9 +169,13 @@ static void SCRotate(NSFileManager *fm)
     {
         NSString *victim = [SC_LOG_DIR stringByAppendingPathComponent:mine.firstObject];
         if (![fm removeItemAtPath:victim error:&err])
+        {
             NSLog(@"[SplitCar] file log: khong xoa duoc file cu (%@)", err.localizedDescription);
+            return NO; // SC-036.2: khong tao them file khi chua giu duoc gioi han
+        }
         [mine removeObjectAtIndex:0];
     }
+    return YES;
 }
 
 static NSString *SCOSBuild(void)
@@ -178,61 +186,69 @@ static NSString *SCOSBuild(void)
     return @"?";
 }
 
+static void SCOpenOnQueue(NSString *header)
+{
+    @try
+    {
+        gRedactUUID = [NSRegularExpression regularExpressionWithPattern:@"[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}" options:0 error:nil];
+        gRedactHex = [NSRegularExpression regularExpressionWithPattern:@"[0-9A-Fa-f]{24,}" options:0 error:nil];
+        if (!gRedactUUID || !gRedactHex) { SCFileLogDisable("khong tao duoc bo loc", 0); return; }
+
+        NSFileManager *fm = [NSFileManager defaultManager];
+        NSError *err = nil;
+        if (![fm createDirectoryAtPath:SC_LOG_DIR withIntermediateDirectories:YES attributes:nil error:&err])
+        { SCFileLogDisable("khong tao duoc thu muc", 0); return; }
+        if (!SCRotate(fm)) { SCFileLogDisable("khong giu duoc gioi han 5 file", 0); return; }
+
+        // SC-036.1: ten duy nhat = ngay gio + PID; O_EXCL, neu trung thi them hau to -1, -2...
+        NSDateFormatter *df = [NSDateFormatter new];
+        df.dateFormat = @"yyyyMMdd-HHmmss";
+        df.locale = [NSLocale localeWithLocaleIdentifier:@"en_US_POSIX"];
+        NSString *base = [NSString stringWithFormat:@"%@%@-%d", SC_LOG_PREFIX, [df stringFromDate:[NSDate date]], getpid()];
+        int fd = -1, lastErr = 0;
+        NSString *path = nil;
+        for (int n = 0; n < 10 && fd < 0; n++)
+        {
+            path = [SC_LOG_DIR stringByAppendingPathComponent:[NSString stringWithFormat:@"%@%@%@", base, n ? [NSString stringWithFormat:@"-%d", n] : @"", SC_LOG_SUFFIX]];
+            fd = open(path.fileSystemRepresentation, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0644);
+            if (fd < 0) { lastErr = errno; if (lastErr != EEXIST) break; }
+        }
+        if (fd < 0) { SCFileLogDisable("khong mo duoc file", lastErr); return; }
+        gFD = fd;
+        gBytes = 0;
+        SCWriteLineOnQueue(header);
+        NSLog(@"[SplitCar] file log: %@", path);
+    }
+    @catch (NSException *e) { SCFileLogDisable("ngoai le khi khoi tao", 0); }
+}
+
+#pragma mark - Khoi dong: chi tao hang doi va gui viec mo file; khong thao tac file tren main thread
+
 void SCFileLogStart(void)
 {
-    if (gQueue) return;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        NSUserDefaults *prefs = [[NSUserDefaults alloc] initWithSuiteName:SC_PREFS_SUITE];
+        id flag = [prefs objectForKey:kSCFileLog];
+        if (flag && ![flag boolValue]) { NSLog(@"[SplitCar] file log: dang tat (fileLog = NO)"); return; }
 
-    NSUserDefaults *prefs = [[NSUserDefaults alloc] initWithSuiteName:SC_PREFS_SUITE];
-    id flag = [prefs objectForKey:kSCFileLog];
-    if (flag && ![flag boolValue])
-    {
-        NSLog(@"[SplitCar] file log: dang tat (fileLog = NO)");
-        return;
-    }
+        // Header khong qua bo loc: chi gom gia tri co kiem soat. safeMode o day la trang thai BAN DAU
+        // (truoc kiem tra crash); trang thai SAU kiem tra do SpringBoard.xm ghi rieng (SC-036.5).
+        struct utsname u; uname(&u);
+        NSString *header = [NSString stringWithFormat:
+            @"=== SplitCar file log | dinh dang %d | phien ban %s | commit %s ===\n"
+            @"May: %s | iOS %@ (%@) | SpringBoard PID %d | Session %@\n"
+            @"safeMode(ban dau, truoc kiem tra crash)=%d | keepAlive=%d rotation=%d placeholder=%d callMinimize=%d\n"
+            @"Luu y: ghi bat dong bo; SpringBoard crash dot ngot co the mat vai dong cuoi. Bo loc chi che UUID/hex dai, khong phai an danh toan dien.",
+            SC_LOG_FORMAT, SC_VERSION, SC_COMMIT,
+            u.machine, [[UIDevice currentDevice] systemVersion] ?: @"?", SCOSBuild(), getpid(), [[NSUUID UUID] UUIDString],
+            SCSafeMode(), SCHookEnabled(kSCHookKeepAlive), SCHookEnabled(kSCHookRotationGuard),
+            SCHookEnabled(kSCHookPlaceholder), SCHookEnabled(kSCHookCallMinimize)];
 
-    gRedactUUID = [NSRegularExpression regularExpressionWithPattern:@"[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}" options:0 error:nil];
-    gRedactHex = [NSRegularExpression regularExpressionWithPattern:@"[0-9A-Fa-f]{24,}" options:0 error:nil];
-    if (!gRedactUUID || !gRedactHex) { NSLog(@"[SplitCar] file log: khong tao duoc bo loc -> tat"); return; }
-
-    NSFileManager *fm = [NSFileManager defaultManager];
-    NSError *err = nil;
-    if (![fm createDirectoryAtPath:SC_LOG_DIR withIntermediateDirectories:YES attributes:nil error:&err])
-    {
-        NSLog(@"[SplitCar] file log: khong tao duoc thu muc (%@) -> tat", err.localizedDescription);
-        return;
-    }
-    SCRotate(fm);
-
-    NSDateFormatter *df = [NSDateFormatter new];
-    df.dateFormat = @"yyyyMMdd-HHmmss";
-    df.locale = [NSLocale localeWithLocaleIdentifier:@"en_US_POSIX"];
-    NSString *path = [SC_LOG_DIR stringByAppendingPathComponent:[NSString stringWithFormat:@"%@%@%@", SC_LOG_PREFIX, [df stringFromDate:[NSDate date]], SC_LOG_SUFFIX]];
-
-    int fd = open(path.fileSystemRepresentation, O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0644);
-    if (fd < 0)
-    {
-        NSLog(@"[SplitCar] file log: khong mo duoc file (errno %d) -> tat", errno);
-        return;
-    }
-    gFD = fd;
-    gBytes = 0;
-    gQueue = dispatch_queue_create("vn.splitcar.filelog", DISPATCH_QUEUE_SERIAL);
-    gEnabled = YES;
-
-    // Header (yeu cau 9, 11): khong co UDID, serial, ten may
-    struct utsname u; uname(&u);
-    NSString *session = [[NSUUID UUID] UUIDString]; // ngau nhien moi lan chay, khong gan voi thiet bi
-    NSString *header = [NSString stringWithFormat:
-        @"=== SplitCar file log | dinh dang %d | phien ban %s | commit %s ===\n"
-        @"May: %s | iOS %@ (%@) | SpringBoard PID %d | Session %@\n"
-        @"safeMode=%d keepAlive=%d rotation=%d placeholder=%d callMinimize=%d\n"
-        @"Luu y: dong ghi bat dong bo; neu SpringBoard crash dot ngot co the mat vai dong cuoi.\n",
-        SC_LOG_FORMAT, SC_VERSION, SC_COMMIT,
-        u.machine, [[UIDevice currentDevice] systemVersion] ?: @"?", SCOSBuild(), getpid(), session,
-        SCSafeMode(), SCHookEnabled(kSCHookKeepAlive), SCHookEnabled(kSCHookRotationGuard),
-        SCHookEnabled(kSCHookPlaceholder), SCHookEnabled(kSCHookCallMinimize)];
-    // Header ghi truc tiep (khong qua bo loc), vi Session ID la UUID ngau nhien moi lan chay,
-    // khong phai dinh danh thiet bi; neu qua bo loc no se bi thay bang <id>.
-    dispatch_async(gQueue, ^{ SCWriteLineOnQueue(header); });
-    NSLog(@"[SplitCar] file log: %@", path);
+        gQueue = dispatch_queue_create("vn.splitcar.filelog", DISPATCH_QUEUE_SERIAL);
+        // Bat nhan dong TRUOC khi gui viec mo file: neu mo file loi, SCFileLogDisable (chay sau tren
+        // hang doi) se tat lai va khong bi ghi de. Cac dong xep SAU viec mo file tren hang doi noi tiep.
+        atomic_store_explicit(&gAccepting, true, memory_order_release);
+        dispatch_async(gQueue, ^{ @autoreleasepool { SCOpenOnQueue(header); } });
+    });
 }
