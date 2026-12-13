@@ -197,3 +197,12 @@ Bơ đề xuất, chủ dự án duyệt. Chỉ sửa tài liệu, không đổi
   - Không sửa, push, merge, phát hành, không SSH.
 - Quy trình phối hợp mới: Claude viết code → Codex rà soát → Bơ tổng hợp → chủ dự án duyệt → thử khi xe đỗ.
 - Ghi chú về thiết bị: iPhone thử nghiệm chỉ dùng sim data, **không gọi điện thường được**. Thử SC-016 (cuộc gọi) bằng FaceTime âm thanh hoặc cuộc gọi qua app. Khi gửi log phải ghi rõ cuộc gọi đến từ app nào.
+
+## Tài liệu (Claude, 2026-12-13): phân công chính thức
+Chủ dự án quyết định. Chỉ sửa tài liệu, không đổi code.
+- **Anh Đạt (Project Owner):** quyết định cuối cùng, phê duyệt, kiểm thử.
+- **Claude (Lead Developer):** thiết kế, lập trình, build, sửa lỗi, tài liệu.
+- **Codex (Independent Code Reviewer):** kiểm tra chuyên sâu mã nguồn, chỉ đọc.
+- **Bơ (Technical Reviewer):** phản biện kiến trúc, đối chiếu kết quả của Claude và Codex, quản lý mã SC, đánh giá điều kiện nghiệm thu.
+
+Quy trình 5 bước được ghi ở AGENTS.md mục 2: Claude → Codex → Bơ → anh Đạt → thử khi xe đỗ.

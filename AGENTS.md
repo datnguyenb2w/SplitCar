@@ -8,13 +8,20 @@ File này dành cho mọi trợ lý AI tham gia dự án (Claude, ChatGPT/Codex�
 - Chủ dự án chỉ có laptop Windows. Build bằng GitHub Actions (macOS) hoặc Theos trên WSL.
 - Phần host app lên CarPlay phát triển từ carplay-cast (Ethan Arbuckle, Apache 2.0). Giữ LICENSE và ghi công.
 
-## 2. Vai trò
-| Ai | Được làm | Không được làm |
-|---|---|---|
-| **Anh (chủ dự án)** | Quyết định cuối, duyệt và merge, cài thử trên máy thật | — |
-| **Claude** | Viết, sửa code; đẩy lên nhánh `claude/...`; cập nhật CHANGELOG và tài liệu | Merge vào nhánh chính; sửa khi chưa trình bày phương án với anh nếu đó là thay đổi lớn |
-| **ChatGPT** | Review / kiểm tra tĩnh; đề xuất | **Sửa bất kỳ file nào khi chưa hỏi ý anh** |
-| **Codex** | Rà soát code độc lập, chỉ đọc (xem mục 2b) | Sửa, commit, push, merge, phát hành (xem mục 2b) |
+## 2. Vai trò (phân công chính thức từ 13/12/2026)
+| Ai | Vai trò | Được làm | Không được làm |
+|---|---|---|---|
+| **Anh Đạt** | Project Owner | Quyết định cuối cùng; phê duyệt; merge; kiểm thử trên xe | — |
+| **Claude** | Lead Developer | Thiết kế, lập trình, build, sửa lỗi; đẩy lên nhánh `claude/...`; cập nhật CHANGELOG, tài liệu và nguồn Sileo | Merge vào nhánh chính; sửa code khi anh chưa duyệt phương án |
+| **Codex** | Independent Code Reviewer | Kiểm tra chuyên sâu mã nguồn, tìm lỗi kỹ thuật, chỉ đọc (xem mục 2b) | Sửa, commit, push, merge, phát hành (xem mục 2b) |
+| **Bơ (ChatGPT)** | Technical Reviewer | Phản biện kiến trúc; đối chiếu kết quả của Claude và Codex, kiểm tra các phát hiện; quản lý các mã SC; đánh giá điều kiện nghiệm thu | **Sửa bất kỳ file nào khi chưa hỏi ý anh** |
+
+### Quy trình làm việc
+1. **Claude:** hoàn thành mã nguồn và gửi commit SHA.
+2. **Codex:** rà soát độc lập trực tiếp trên GitHub, đúng commit đó.
+3. **Bơ:** đối chiếu báo cáo của Claude và Codex, kiểm tra từng phát hiện.
+4. **Anh Đạt:** phê duyệt hoặc yêu cầu chỉnh sửa.
+5. **Kiểm thử thực tế:** chỉ khi xe đỗ; thu thập log và video.
 
 Mỗi lần **chỉ một bên sửa code**. Không hai AI cùng sửa một nhánh.
 
@@ -45,12 +52,7 @@ Chủ dự án là người phê duyệt cuối cùng.
 - Codex chỉ có quyền đọc repo `SplitCar`.
 - Codex không có quyền vào repo `splitcar-repo` (nguồn Sileo).
 
-Quy trình phối hợp:
-1. Claude viết code và commit lên nhánh `claude/...`.
-2. Codex rà soát kỹ thuật commit đó.
-3. Bơ tổng hợp và phản biện.
-4. Chủ dự án phê duyệt.
-5. Kiểm thử có kiểm soát khi xe đỗ.
+Quy trình phối hợp: xem mục 2.
 
 Giữ nguyên nguyên tắc: mỗi lần chỉ một bên sửa code.
 
