@@ -40,6 +40,9 @@ Mỗi phiên bản ghi rõ: **ai sửa**, **sửa gì**, **vì sao**, **mã lỗ
 - Không làm bong bóng tốc độ VietMap (cần dịch ngược app của bên thứ ba).
 - Không thêm tính năng giao diện mới khi nền tảng chưa được thử trên máy thật.
 
+## 6b. Quyết định đã chốt của chủ dự án (không đưa lại vào review)
+- **SC-015 (13/12/2026):** chọn cách hiểu (a). SplitCar cho đưa **mọi ứng dụng** lên CarPlay; không thêm danh sách giới hạn app. Không thêm cơ chế đi vòng *mới* ngoài bản chất của cách A. Chủ dự án yêu cầu **không bàn lại** vấn đề này.
+
 ## 7. Review
 - Đánh mã lỗi `SC-xxx`, ghi mức độ (Cao / Trung bình / Thấp), **file và dòng**, tình huống gây lỗi cụ thể và đề xuất sửa.
 - Ghi rõ nhận định là **kiểm tra tĩnh** hay **đã thử trên máy thật**.

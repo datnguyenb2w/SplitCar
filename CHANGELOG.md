@@ -101,3 +101,4 @@ Vẫn **chưa thử trên máy thật, chưa phát hành**.
 - **SC-029** (đồng ý): tách hai giới hạn. *Tần suất*: ~20 dòng/giây. *Tổng*: tối đa 5000 dòng mỗi lần process chạy. *Lưu trữ*: SplitCar không ghi file; log nằm trong hệ thống log của iOS, dung lượng do iOS quản lý.
 - **SC-016, SC-030**: đã triển khai, **vẫn mở** cho tới khi T6, T7, T19, T20 chứng minh cuộc gọi, Siri và cảnh báo không bị che.
 - **SC-015**: chưa đạt tiêu chí an toàn. Không thay đổi trong lần này; xem ghi chú mâu thuẫn trong báo cáo phản hồi.
+- **SC-015 (chốt 13/12/2026):** chủ dự án chọn cách hiểu (a): mọi ứng dụng được đưa lên CarPlay, không thêm cơ chế đi vòng mới. **Đóng thảo luận**; đã ghi vào AGENTS.md mục 6b.
