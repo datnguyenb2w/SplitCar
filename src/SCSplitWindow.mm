@@ -5,6 +5,27 @@
 
 static SCSplitWindow *gShared = nil;
 static NSUInteger gWindowSeq = 0; // SC-039.3: danh so cua so de dem tao / teardown / dealloc
+// 0.2.5-7.3 (Codex 03 3.1 / Bo): da co lan thu gon / an cua so KHONG xac minh duoc -> khong tao them lop phu
+// cho toi lan respring sau.
+static BOOL gOverlayUnsafe = NO;
+// 0.2.5-7.3 (Codex 03 3.5 / Bo): co loi THIET YEU khi don app trong tien trinh nay -> khong xoa co phien SC-026
+// cho toi lan respring sau (phien moi khong xoa bang chung cua phien truoc).
+static BOOL gUnresolvedEssential = NO;
+
+static void SCNoteSlotResult(SCStepStatus st, NSString *where)
+{
+    if (st == SCStepThrew || st == SCStepUnverified)
+    {
+        if (!gUnresolvedEssential) SCLog(@"[window] LOI THIET YEU khi don app (%@: %s) -> giu bang chung SC-026 toi lan respring sau", where, SCStepStatusName(st));
+        gUnresolvedEssential = YES;
+    }
+}
+
+static void SCMarkOverlayUnsafe(NSString *why)
+{
+    if (!gOverlayUnsafe) SCLog(@"[window] LOP PHU KHONG AN TOAN (%@) -> khong tao them cua so tren xe cho toi lan respring sau", why);
+    gOverlayUnsafe = YES;
+}
 
 // SC-039.1: man hinh xe da XAC NHAN ngat. Tham chieu YEU va so sanh theo CON TRO (khong gui message
 // toi doi tuong). SCCarPlayScreen() bo qua cac man hinh nay. Go ra khi: thong bao ket noi co note.object
@@ -114,6 +135,7 @@ typedef NS_ENUM(NSInteger, SCSide) { SCSideLeft = 0, SCSideRight = 1 };
 @property (nonatomic, strong) UIScreen *carScreen;
 @property (nonatomic) BOOL dryRunDone; // SC-038 do kho: mot lan moi cua so
 @property (nonatomic) NSUInteger windowID; // SC-039.3
+@property (nonatomic) BOOL ready; // 0.2.5-7.3: da xac minh thu gon, duoc cong bo
 @property (nonatomic, strong) id callObserver;
 @property (nonatomic) BOOL warnedConflicts;
 @property (nonatomic, copy) NSString *blockedReason; // SC-032/SC-035: khac nil -> khong cho mo chia doi
@@ -134,6 +156,11 @@ typedef NS_ENUM(NSInteger, SCSide) { SCSideLeft = 0, SCSideRight = 1 };
         SCLog(@"[window] KHONG tao cua so: API cua so khong khop (%@)", winProblem);
         return;
     }
+    if (gOverlayUnsafe)
+    {
+        SCLog(@"[window] KHONG tao cua so: da co lop phu khong xac minh duoc truoc do");
+        return;
+    }
     if (gShared)
     {
         if (gShared.carScreen == screen && !gShared.window.hidden) return;
@@ -145,7 +172,14 @@ typedef NS_ENUM(NSInteger, SCSide) { SCSideLeft = 0, SCSideRight = 1 };
     }
     @try
     {
-        gShared = [[SCSplitWindow alloc] initWithScreen:screen];
+        SCSplitWindow *w = [[SCSplitWindow alloc] initWithScreen:screen];
+        // 0.2.5-7.3 (Codex 03 3.1): chi cong bo cua so da xac minh thu gon
+        if (w.ready) gShared = w;
+        else
+        {
+            SCLog(@"[window] #%lu KHONG cong bo: chua xac minh thu gon an toan", (unsigned long)w.windowID);
+            [w releaseUnpublished];
+        }
     }
     @catch (NSException *e)
     {
@@ -155,6 +189,26 @@ typedef NS_ENUM(NSInteger, SCSide) { SCSideLeft = 0, SCSideRight = 1 };
 }
 
 + (UIScreen *)attachedCarScreen { return gShared.carScreen; }
++ (NSUInteger)attachedSessionID { return gShared ? gShared.windowID : 0; }
++ (BOOL)attachedShown { return gShared && !gShared.window.hidden; }
+
+// An cua so va KIEM TRA LAI; khong an duoc -> danh dau lop phu khong an toan. Tra ve YES neu da an.
+- (BOOL)hideVerified:(NSString *)why
+{
+    BOOL hidden = NO;
+    @try { self.window.hidden = YES; hidden = self.window.hidden; } @catch (NSException *e) {}
+    SCLog(@"[window] #%lu %@: %@", (unsigned long)self.windowID, why, hidden ? @"DA AN cua so (da kiem tra)" : @"KHONG AN DUOC cua so");
+    if (!hidden) SCMarkOverlayUnsafe(@"khong an duoc cua so");
+    return hidden;
+}
+
+- (void)releaseUnpublished
+{
+    [self hideVerified:@"cua so khong cong bo"];
+    @try { if (self.callObserver) ((void (*)(id, SEL, id, id))objc_msgSend)(self.callObserver, NSSelectorFromString(@"setDelegate:queue:"), nil, nil); } @catch (NSException *e) {}
+    self.callObserver = nil;
+    self.carScreen = nil;
+}
 
 + (void)carPlayDisconnected { [self carPlayDisconnectedWithReason:@"khong ro" markDead:YES]; }
 + (void)carPlayDisconnectedWithReason:(NSString *)reason { [self carPlayDisconnectedWithReason:reason markDead:YES]; }
@@ -202,15 +256,15 @@ static void SCLogSteps(NSUInteger wid, const char *what, const SCStep *steps, in
     @try { if (w.callObserver) ((void (*)(id, SEL, id, id))objc_msgSend)(w.callObserver, NSSelectorFromString(@"setDelegate:queue:"), nil, nil); }
     @catch (NSException *e) { steps[3].status = SCStepThrew; }
     w.callObserver = nil;
-    @try { w.window.hidden = YES; steps[4].status = w.window.hidden ? SCStepVerified : SCStepUnverified; }
-    @catch (NSException *e) { steps[4].status = SCStepThrew; }
+    steps[4].status = [w hideVerified:@"teardown"] ? SCStepVerified : SCStepUnverified;
     w.expanded = NO;
     w.carScreen = nil;
 
     SCOutcome o = SCSummarizeSteps(steps, 5);
     SCLogSteps(w.windowID, "teardown", steps, 5, o);
-    if (SCMayEndSession(wasExpanded, o)) SCSessionEnded();
-    else if (wasExpanded) SCLog(@"[window] teardown CHUA HOAN TAT -> giu co phien (lan khoi dong sau tinh la phien bat thuong, SC-026)");
+    if (SCMayEndSession(wasExpanded, o, gUnresolvedEssential)) SCSessionEnded();
+    else if (wasExpanded) SCLog(@"[window] teardown: giu co phien (%@) -> lan khoi dong sau tinh la phien bat thuong (SC-026)",
+                               o == SCOutcomeIncomplete ? @"chua hoan tat" : @"con loi thiet yeu truoc do");
 }
 
 - (void)dealloc
@@ -230,9 +284,13 @@ static void SCLogSteps(NSUInteger wid, const char *what, const SCStep *steps, in
         [self buildUI];
         [self setupCallObserver];
         [self evaluateBlockedState];
-        [self minimize];
-        self.window.hidden = NO;
-        SCLog(@"[window] #%lu san sang (bong bong thu gon)", (unsigned long)_windowID);
+        // 0.2.5-7.3 (Codex 03 3.1): chi hien cua so khi da XAC MINH thu gon; khong thi giu an, khong cong bo
+        if ([self collapse])
+        {
+            self.window.hidden = NO;
+            _ready = YES;
+            SCLog(@"[window] #%lu san sang (bong bong thu gon, da kiem tra)", (unsigned long)_windowID);
+        }
     }
     return self;
 }
@@ -549,11 +607,13 @@ static void SCLogSteps(NSUInteger wid, const char *what, const SCStep *steps, in
     }
 }
 
-- (void)minimize
+- (void)minimize { [self collapse]; }
+
+// SC-039 B / Codex 03 3.1: thu gon ve bong bong. Tra ve YES chi khi an rootView VA thu khung 56x56 da KIEM TRA.
+// Khong dat -> an han cua so (co kiem tra) de tra man hinh cho CarPlay, va khong tao them lop phu.
+- (BOOL)collapse
 {
     SCLog(@"[window] thu nho (key window: %d)", self.window.isKeyWindow);
-    // SC-039 B (0.2.5-7.2): thu tu va ket qua tung buoc; chi xoa co phien sau khi cac buoc thiet yeu
-    // (dong app, an rootView, thu khung 56x56) DAT. Thu khung loi -> an han cua so de tra vung cham cho CarPlay.
     BOOL wasExpanded = self.expanded;
     SCStep steps[6] = {
         {"picker", 0, SCStepVerified}, {"slot trai", 1, SCStepSkipped}, {"slot phai", 1, SCStepSkipped},
@@ -578,18 +638,20 @@ static void SCLogSteps(NSUInteger wid, const char *what, const SCStep *steps, in
         [self.window bringSubviewToFront:self.bubble];
     }
     @catch (NSException *e) { steps[5].status = SCStepThrew; }
-    if (steps[3].status != SCStepVerified || steps[4].status != SCStepVerified)
+    BOOL collapsed = (steps[3].status == SCStepVerified && steps[4].status == SCStepVerified);
+    if (!collapsed)
     {
-        // Lop phu o muc UIWindowLevelAlert+10 co the dang chan CarPlay -> an han cua so
-        @try { self.window.hidden = YES; } @catch (NSException *e) {}
-        SCLog(@"[window] thu nho khong dat -> AN HAN cua so de tra man hinh cho CarPlay");
+        // Lop phu o muc UIWindowLevelAlert+10 co the dang chan CarPlay -> an han, kiem tra, va ngung tao lop phu
+        [self hideVerified:@"thu nho khong dat"];
+        SCMarkOverlayUnsafe(@"thu nho khong xac minh duoc");
     }
     self.expanded = NO;
 
     SCOutcome o = SCSummarizeSteps(steps, 6);
     if (wasExpanded || o != SCOutcomeComplete) SCLogSteps(self.windowID, "thu nho", steps, 6, o);
-    if (SCMayEndSession(wasExpanded, o)) SCSessionEnded();
-    else if (wasExpanded) SCLog(@"[window] thu nho CHUA HOAN TAT -> giu co phien (SC-026)");
+    if (SCMayEndSession(wasExpanded, o, gUnresolvedEssential)) SCSessionEnded();
+    else if (wasExpanded) SCLog(@"[window] thu nho: giu co phien (SC-026)");
+    return collapsed;
 }
 
 - (void)handleBubblePan:(UIPanGestureRecognizer *)pan
@@ -632,9 +694,9 @@ static void SCLogSteps(NSUInteger wid, const char *what, const SCStep *steps, in
 - (void)tearDownSlotsLeft:(SCStepStatus *)left right:(SCStepStatus *)right
 {
     SCStepStatus l = SCStepSkipped, r = SCStepSkipped;
-    if (self.leftSlot) { @try { l = [self.leftSlot tearDown]; } @catch (NSException *e) { l = SCStepThrew; SCLog(@"[window] don slot trai loi: %@", e.name); } }
+    if (self.leftSlot) { @try { l = [self.leftSlot tearDown]; } @catch (NSException *e) { l = SCStepThrew; SCLog(@"[window] don slot trai loi: %@", e.name); } SCNoteSlotResult(l, @"slot trai"); }
     self.leftSlot = nil;
-    if (self.rightSlot) { @try { r = [self.rightSlot tearDown]; } @catch (NSException *e) { r = SCStepThrew; SCLog(@"[window] don slot phai loi: %@", e.name); } }
+    if (self.rightSlot) { @try { r = [self.rightSlot tearDown]; } @catch (NSException *e) { r = SCStepThrew; SCLog(@"[window] don slot phai loi: %@", e.name); } SCNoteSlotResult(r, @"slot phai"); }
     self.rightSlot = nil;
     @try { [self updateDockIcons]; } @catch (NSException *e) {}
     if (left) *left = l;
@@ -642,6 +704,12 @@ static void SCLogSteps(NSUInteger wid, const char *what, const SCStep *steps, in
 }
 
 - (void)tearDownSlots { [self tearDownSlotsLeft:NULL right:NULL]; }
+
+- (SCStepStatus)safeTearDown:(SCAppSlot *)slot
+{
+    @try { return [slot tearDown]; }
+    @catch (NSException *e) { SCLog(@"[window] don %@ loi: %@", slot.bundleID, e.name); return SCStepThrew; }
+}
 
 - (void)setApp:(NSString *)bundleID forSide:(SCSide)side
 {
@@ -656,7 +724,7 @@ static void SCLogSteps(NSUInteger wid, const char *what, const SCStep *steps, in
     SCAppSlot *old = (side == SCSideLeft) ? self.leftSlot : self.rightSlot;
     if ([old.bundleID isEqualToString:bundleID]) return;
     SCLog(@"[window] dat %@ cho ben %@", bundleID, side == SCSideLeft ? @"trai" : @"phai");
-    [old tearDown];
+    if (old) SCNoteSlotResult([self safeTearDown:old], @"doi app");
 
     if (SCCoreAPIProblem()) return;
 
@@ -672,7 +740,7 @@ static void SCLogSteps(NSUInteger wid, const char *what, const SCStep *steps, in
     @catch (NSException *e)
     {
         [self showError:[NSString stringWithFormat:@"%@ — %@", bundleID, e.reason]];
-        [slot tearDown];
+        SCNoteSlotResult([self safeTearDown:slot], @"khoi dong loi");
         slot = nil;
     }
 
@@ -686,8 +754,8 @@ static void SCLogSteps(NSUInteger wid, const char *what, const SCStep *steps, in
 {
     if (slot == self.leftSlot || slot == self.rightSlot)
         [self showError:[NSString stringWithFormat:@"%@ %@", slot.bundleID, slot.deathReason ?: @"đã dừng"]];
-    if (slot == self.leftSlot) { [slot tearDown]; self.leftSlot = nil; }
-    if (slot == self.rightSlot) { [slot tearDown]; self.rightSlot = nil; }
+    if (slot == self.leftSlot) { SCNoteSlotResult([self safeTearDown:slot], @"app chet"); self.leftSlot = nil; }
+    if (slot == self.rightSlot) { SCNoteSlotResult([self safeTearDown:slot], @"app chet"); self.rightSlot = nil; }
     [self updateDockIcons];
     [self relayout];
 }

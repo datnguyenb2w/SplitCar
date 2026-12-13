@@ -18,7 +18,9 @@ void SCScreenDidConnect(UIScreen *screen);
 + (void)carPlayDisconnectedWithReason:(NSString *)reason; // = markDead:YES
 + (void)carPlayDisconnectedWithReason:(NSString *)reason markDead:(BOOL)markDead; // SC-039: CHAC CHAN da ngat -> ket thuc phien, giai phong
 + (void)carPlayUncertainWithReason:(NSString *)reason;    // SC-039: KHONG CHAC -> chi thu nho, giu cua so
-+ (UIScreen *)attachedCarScreen;                        // man hinh xe ma cua so dang gan (nil neu khong co)
++ (UIScreen *)attachedCarScreen;
++ (NSUInteger)attachedSessionID;                       // 0.2.5-7.3: so phien #n cua cua so dang cong bo (0 neu khong co)
++ (BOOL)attachedShown;                                  // 0.2.5-7.3                        // man hinh xe ma cua so dang gan (nil neu khong co)
 
 @property (nonatomic, readonly) NSArray<SCAppSlot *> *liveSlots;
 

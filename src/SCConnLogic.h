@@ -10,7 +10,7 @@ typedef const void *SCScreenRef;          // con tro UIScreen (hoac id gia trong
 
 typedef enum { SCTriNo = 0, SCTriYes = 1, SCTriUnknown = 2 } SCTri;
 
-typedef enum { SCTimerConnect = 0, SCTimerDisconnect = 1, SCTimerSlow = 2 } SCTimerKind;
+typedef enum { SCTimerConnect = 0, SCTimerDisconnect = 1, SCTimerSlow = 2, SCTimerRecheck = 3 } SCTimerKind;
 
 // "The gioi" ma bo dieu khien quan sat va tac dong. Tweak cai bang UIKit; mo hinh cai bang du lieu gia.
 typedef struct SCConnWorld
@@ -22,6 +22,8 @@ typedef struct SCConnWorld
     int (*isDead)(void *ctx, SCScreenRef s);                      // da danh dau ngat
     int (*listScreens)(void *ctx, SCScreenRef *out, int max);     // danh sach man hinh hien tai
     SCScreenRef (*attached)(void *ctx);                           // man hinh cua so dang gan (NULL neu khong co)
+    unsigned (*attachedSession)(void *ctx);                       // 0.2.5-7.3: so phien cua so (#n), 0 neu khong co
+    int (*attachedShown)(void *ctx);                              // 0.2.5-7.3: cua so dang gan co dang hien khong
     // Hanh dong
     void (*markDead)(void *ctx, SCScreenRef s);
     void (*unmarkDead)(void *ctx, SCScreenRef s);
@@ -36,6 +38,8 @@ typedef struct SCConn
 {
     unsigned connectGen;      // SC-039 A: bo dem rieng cho lich ket noi
     unsigned disconnectGen;   // ... va rieng cho kiem tra ngat
+    unsigned checkSession;    // 0.2.5-7.3 (Codex 03 3.2): chuoi kiem tra ngat gan voi phien cua so luc bat dau
+    SCScreenRef pendingPref;  // 0.2.5-7.3 (Codex 03 3.3): man hinh cua yeu cau ket noi dang cho (chi so con tro)
 } SCConn;
 
 // Su kien
@@ -67,8 +71,9 @@ typedef enum
 } SCOutcome;
 
 SCOutcome SCSummarizeSteps(const SCStep *steps, int n);
-// SC-026: chi xoa co phien khi dang mo rong va khoi phuc KHONG o trang thai Incomplete
-int SCMayEndSession(int wasExpanded, SCOutcome o);
+// SC-026: chi xoa co phien khi dang mo rong, khoi phuc KHONG o trang thai Incomplete,
+// va KHONG con loi thiet yeu chua giai quyet tu truoc (0.2.5-7.3, Codex 03 3.5 / Bo)
+int SCMayEndSession(int wasExpanded, SCOutcome o, int unresolvedEssentialFailure);
 const char *SCOutcomeName(SCOutcome o);
 const char *SCStepStatusName(SCStepStatus s);
 

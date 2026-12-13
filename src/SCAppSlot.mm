@@ -369,8 +369,10 @@
 
 - (SCStepStatus)tearDown
 {
-    if (self.tornDown) return SCStepSkipped;
+    // 0.2.5-7.3 (Codex 03 3.5): goi lai tra DUNG ket qua lan dau (khong tra Skipped khi lan dau that bai)
+    if (self.tornDown) return self.teardownResult;
     self.tornDown = YES;
+    self.teardownResult = SCStepThrew; // neu bi ngat giua chung (ngoai le ra ngoai) thi coi nhu loi
     SCLog(@"[slot] giai phong %@", self.bundleID);
     // SC-039 B: theo doi ket qua cac buoc THIET YEU (4: tat Live, 6: dua ve nen, 7: go view)
     BOOL essentialThrew = NO, requested = NO;
@@ -391,8 +393,13 @@
     // 3. Bo khoi danh sach host TRUOC khi dua ve nen (de hook FBScene khong giu lai)
     @try { if (self.addedToHostedSet) [SCHostedBundleIDs() removeObject:self.bundleID]; } @catch (NSException *e) { warnings++; }
 
+    // 0.2.5-7.3 (Codex 03 3.5): phan biet "khong co scene" voi "truy van loi"
     id currentSceneHandle = nil;
-    @try { currentSceneHandle = [self sceneHandle]; } @catch (NSException *e) { warnings++; }
+    if (self.appViewController)
+    {
+        @try { currentSceneHandle = objcInvoke(self.appViewController, @"sceneHandle"); }
+        @catch (NSException *e) { essentialThrew = YES; SCLog(@"teardown: doc sceneHandle loi: %@", e.name); }
+    }
 
     // 4. Tat che do hien thi cua view controller (THIET YEU)
     if (self.appViewController)
@@ -453,6 +460,7 @@
     else if (requested) st = SCStepRequested;
     else st = SCStepVerified;
     SCLog(@"[slot] %@: teardown %s, %d canh bao phu", self.bundleID, SCStepStatusName(st), warnings);
+    self.teardownResult = st;
     return st;
 }
 

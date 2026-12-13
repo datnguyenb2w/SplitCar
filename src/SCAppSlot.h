@@ -29,6 +29,7 @@
 - (id)sceneHandle;
 // 0.2.5-7.2 (SC-039 B): tra ve ket qua cac buoc THIET YEU (tat Live, dua ve nen, go view).
 // SCStepSkipped neu da teardown truoc do. Buoc phu loi chi ghi log.
+@property (nonatomic) SCStepStatus teardownResult; // ket qua lan teardown dau tien
 - (SCStepStatus)tearDown;              // an toan voi doi tuong dang do; goi nhieu lan khong sao
 
 @end

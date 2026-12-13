@@ -49,7 +49,7 @@ jobs:
       - name: Kiem thu hoi quy bo loc log (SC-036, src/SCRedact.mm)
         if: steps.check.outputs.ok == '1' && matrix.package == 'splitcar'
         run: |
-          clang++ -fobjc-arc -x objective-c++ -framework Foundation -o /tmp/redact_test tests/redact_test.m src/SCRedact.mm
+          clang++ -DSC_TEST -fobjc-arc -x objective-c++ -framework Foundation -o /tmp/redact_test tests/redact_test.m src/SCRedact.mm
           /tmp/redact_test
 
       - name: Cai Theos (phien ban co dinh)

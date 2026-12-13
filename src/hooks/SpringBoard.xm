@@ -132,6 +132,8 @@ static int SCWList(void *ctx, SCScreenRef *out, int max)
     return n;
 }
 static SCScreenRef SCWAttached(void *ctx) { return (__bridge const void *)[SCSplitWindow attachedCarScreen]; }
+static unsigned SCWSession(void *ctx) { return (unsigned)[SCSplitWindow attachedSessionID]; }
+static int SCWShown(void *ctx) { return [SCSplitWindow attachedShown] ? 1 : 0; }
 static void SCWMark(void *ctx, SCScreenRef s) { SCMarkScreenDisconnected((__bridge UIScreen *)s); }
 static void SCWUnmark(void *ctx, SCScreenRef s) { SCScreenDidConnect((__bridge UIScreen *)s); }
 static void SCWAttach(void *ctx, SCScreenRef s) { [SCSplitWindow carPlayConnectedToScreen:(__bridge UIScreen *)s]; }
@@ -142,7 +144,7 @@ static void SCWSchedule(void *ctx, SCTimerKind kind, double delay, unsigned gen,
 
 static const SCConnWorld *SCWorld(void)
 {
-    static SCConnWorld w = { NULL, SCWIsListed, SCWIsCar, SCWIsDead, SCWList, SCWAttached, SCWMark, SCWUnmark,
+    static SCConnWorld w = { NULL, SCWIsListed, SCWIsCar, SCWIsDead, SCWList, SCWAttached, SCWSession, SCWShown, SCWMark, SCWUnmark,
                              SCWSchedule, SCWAttach, SCWTeardown, SCWMinimize, SCWLog };
     return &w;
 }

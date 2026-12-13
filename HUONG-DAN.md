@@ -70,12 +70,23 @@ CarBridge, CarPlayEnable, SidePlay cũng đưa app lên CarPlay và can thiệp 
 - Thiếu `_layoutStateManager`: không gắn được `FBSceneMonitor`; việc phát hiện app bị tắt dựa vào bộ kiểm tra mỗi 3 giây.
 - Từ 0.2.5-6: khi thiếu hàm lõi, file log có thêm một khối `CHAN DOAN SC-038` liệt kê các hàm liên quan (chỉ đọc tên, không gọi). Gửi khối này cho Claude.
 
-## Kịch bản thử 0.2.5-7.2 (chỉ khi xe đỗ; KHÔNG thử 0.2.5-7 / 0.2.5-7.1)
+## Kịch bản thử 0.2.5-7.3 (chỉ khi xe đỗ; KHÔNG thử 0.2.5-7 / 0.2.5-7.1 / 0.2.5-7.2)
+
+**Điều kiện dừng ngay** (theo Bơ). Gặp một trong các trường hợp sau thì rút cáp, respring, gửi log:
+- lớp phủ che giao diện CarPlay gốc, chạm vào CarPlay không ăn;
+- trạng thái khoá không đúng dự kiến, ví dụ bong bóng mở được chia đôi;
+- crash hoặc respring;
+- không khôi phục được hệ thống.
+
+**Cách khôi phục:**
+- Rút cáp CarPlay.
+- Nếu vẫn không ổn: dùng Choicy tắt SplitCar trong SpringBoard, hoặc gỡ gói bằng Sileo.
+- Nếu SpringBoard respring liên tục: khởi động lại máy để thoát jailbreak.
 Trước khi thử: dùng Choicy tắt SidePlay2 trong SpringBoard, CarPlay và CarPlayTemplateUIHost.
 
 | Mã | Thao tác | Cần gửi |
 |---|---|---|
-| T1 | Mở sẵn một app nhạc trên iPhone, rồi cắm cáp | log |
+| T1 | Mở sẵn một app nhạc trên iPhone, rồi cắm cáp. Kiểm tra: bong bóng nhỏ, chạm được mọi chỗ khác của CarPlay. Log có dòng `#n san sang (... da kiem tra)`. | log |
 | T3a | Chạm bong bóng một lần. Bong bóng vẫn khoá, đó là đúng. | log (khối `SC-038 DO KHO`) |
 | T4 | Rút cáp, chờ 5 giây, cắm lại. **Lặp lại 5 lần**, quay video cả màn hình xe lẫn tay rút cáp. Thêm 1 lần: rút cáp rồi chờ đủ 70 giây mới cắm lại. | video và log |
 | T5 | Nhờ người gọi FaceTime âm thanh (máy chỉ dùng sim data) khi CarPlay đang kết nối. Ghi rõ app gọi. | log |

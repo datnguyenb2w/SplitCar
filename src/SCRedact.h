@@ -6,7 +6,10 @@
 extern "C" {
 #endif
 BOOL SCRedactReady(void);                 // NO neu khong tao duoc bo loc
-NSString *SCRedactString(NSString *s);    // UUID va chuoi hex >= 24 ky tu -> <id>
+NSString *SCRedactString(NSString *s);    // UUID va chuoi hex >= 24 ky tu -> <id>; bo loc chua san sang -> cau co dinh
+#ifdef SC_TEST
+void SCRedactForceUnavailableForTest(BOOL v);
+#endif
 #ifdef __cplusplus
 }
 #endif

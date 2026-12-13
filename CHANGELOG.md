@@ -317,3 +317,75 @@ Căn cứ: Codex 02 (commit `f27738f`), phản hồi Claude bản 2, Bơ chấp 
 
 ### Kết quả thử trên xe
 Chưa có.
+
+## 0.2.5-7.3 (Claude, 2026-12-13): sửa theo rà soát Codex số 03
+Căn cứ: Codex 03 (commit `379b0b5`), phản hồi Claude, Bơ chấp thuận phạm vi, chủ dự án duyệt.
+
+Phạm vi:
+- **Đóng băng chức năng.** Bong bóng vẫn khoá.
+- Không đổi SC-037, phần host, API riêng, bố cục, màu.
+- Crash guard và safeMode chỉ thêm phần giữ bằng chứng (SC-026).
+- Nguồn Sileo vẫn ở 0.2.5-6.
+
+### 3.1 (P1) Không công bố cửa sổ chưa xác minh thu gọn
+- `collapse` trả về YES chỉ khi bước ẩn `rootView` **và** bước thu khung 56×56 đều đã được kiểm tra.
+- `init` chỉ hiện cửa sổ và ghi "san sang" khi `collapse` trả YES. Nếu không, cửa sổ không được công bố: `gShared` không trỏ tới nó và nó được giải phóng ngay.
+- Lệnh ẩn dùng `hideVerified`: kiểm tra lại `window.hidden` và ghi đúng kết quả `DA AN` hoặc `KHONG AN DUOC`.
+- Khi thu gọn hoặc ẩn **không xác minh được**, đặt `gOverlayUnsafe`. Từ đó không tạo thêm lớp phủ nào trên xe cho tới lần respring sau (yêu cầu của Bơ).
+- Cửa sổ đang gắn mà bị ẩn thì lịch kết nối sẽ dựng lại cửa sổ (`markDead = NO`). Việc dựng lại vẫn bị chặn nếu đã có `gOverlayUnsafe`.
+
+### 3.2 (P1) Lịch cũ không tác động phiên mới
+- Chuỗi kiểm tra ngắt được gắn với **phiên cửa sổ `#n`** tại thời điểm bắt đầu. Mỗi lượt kiểm tra, nếu phiên đã khác thì dừng. Cách này vẫn đúng khi iOS dùng lại cùng object UIScreen.
+- Khi thay cửa sổ, tăng `disconnectGen`.
+
+### 3.3 (P1) Không dựng cửa sổ từ yêu cầu kết nối đã bị vô hiệu
+- Thông báo ngắt có `note.object` là UIScreen thì **luôn** đánh dấu object đó đã ngắt, bất kể phân loại. Thông báo ngắt cho đúng object đó chính là bằng chứng.
+- Bộ điều khiển nhớ màn hình của yêu cầu kết nối đang chờ (chỉ để so con trỏ). Khi có thông báo ngắt đúng màn hình đó, yêu cầu bị huỷ.
+
+### 3.4 (P1) KHÔNG RÕ không bị coi là không hợp lệ; màn hình ngoài xe tách khỏi các thế hệ
+- **Màn hình xe khác báo ngắt trong khi màn hình đang gắn tạm KHÔNG RÕ:** không teardown. Kiểm tra lại phân loại tối đa 3 lần, mỗi lần cách 1 giây:
+  - Có → giữ nguyên;
+  - Không, hoặc màn hình không còn trong danh sách → teardown;
+  - vẫn KHÔNG RÕ sau 3 lần → thu nhỏ.
+- **Lịch kết nối:** nếu màn hình đang gắn tạm KHÔNG RÕ thì giữ nguyên, không teardown.
+- **`Connect(obj)` với obj chắc chắn không phải xe:** chỉ ghi log. Không đụng tới các thế hệ, không thay yêu cầu đang chờ.
+
+### 3.5 (P1) Không làm mất bằng chứng lỗi dọn dẹp
+- Truy vấn `sceneHandle` trong teardown có `@try` riêng. Lỗi ở đây được tính là ném ngoại lệ ở bước thiết yếu, không bị coi là "không có scene".
+- Slot lưu kết quả của lần teardown đầu tiên. Gọi lại thì trả đúng kết quả đó.
+- Mọi đường teardown slot (đổi app, khởi động lỗi, app chết, thu nhỏ, ngắt) đều ghi nhận kết quả. Gặp lỗi thiết yếu thì đặt `gUnresolvedEssential`, giữ nguyên tới lần respring sau.
+- `SCMayEndSession` nhận thêm tham số này: phiên mới **không** xoá bằng chứng của phiên trước (yêu cầu của Bơ).
+
+### 3.6 (P2) Bộ lọc chưa sẵn sàng
+- `SCRedactString` trả về câu cố định `(da bo dong log: bo loc dinh danh khong san sang)` thay vì chuỗi gốc, áp dụng cho cả hai kênh log.
+- Có test hồi quy riêng cho trường hợp này, dùng cờ `-DSC_TEST` để giả lập bộ lọc không sẵn sàng.
+
+### Mô hình kiểm thử
+- Thêm `phys[]`: trạng thái cắm thật do kịch bản quy định, **độc lập** với dấu "đã ngắt" mà mã tự đặt. Bất biến 1 tính theo `phys`.
+- Ghi lại phiên bị thu nhỏ hoặc teardown.
+- K21 kiểm thêm: không thu nhỏ phiên B và không còn lịch nào của A.
+- Thêm K22, K23, K23b, K24, K25, K27, K28, K29 và T07.
+- Kết quả: 70/70 phép kiểm đạt.
+- **Kiểm tra độ nhạy:** cài lỗi vào bản sao, kết quả như sau.
+
+| Lỗi cài vào | Bị bắt bởi |
+|---|---|
+| Chung bộ đếm | K21, K28 |
+| Coi KHÔNG RÕ là Không | K17 |
+| Bỏ điều kiện thiết yếu | T02, T04 |
+| Bỏ bỏ qua `Connect` của màn hình không phải xe | K24, K25 |
+| Teardown khi KHÔNG RÕ ở lịch kết nối | K27 |
+| Teardown khi màn hình đang gắn KHÔNG RÕ | K23 |
+| Bỏ qua lỗi thiết yếu từ trước | T07 |
+| Chỉ đánh dấu ngắt khi phân loại là xe | K29 |
+| Bỏ kiểm tra phiên **và** bỏ tăng `disconnectGen` khi thay cửa sổ | K21, K28 |
+| Bỏ đánh dấu ngắt **và** bỏ huỷ yêu cầu đang chờ | K10, K22, K29 |
+
+- Ghi chú về hai cặp cuối: mỗi cặp là **hai lớp bảo vệ dư thừa** cho cùng một lỗi. Gỡ riêng một lớp thì test vẫn đạt, chỉ gỡ cả hai mới bị bắt.
+
+### Theo dõi, chưa sửa
+- SC-018/024.
+- SC-016 và SC-030: chưa nghiệm thu.
+
+### Kết quả thử trên xe
+Chưa có.
