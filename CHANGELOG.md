@@ -583,3 +583,11 @@ Quy chế 2.0 được chủ dự án phê duyệt và có hiệu lực từ 14/
   - Thêm mục **4.2**: danh sách kiểm tra crash và Safe Mode bắt buộc khi rà soát mã hook và UIKit (gồm `%orig`, chữ ký, main thread, retain cycle, rootless, an toàn SplitCar, log).
   - Không tách thêm vai trò Reverse Engineer hay Architect. Lý do: tách ra sẽ tăng số lần chuyển tay. Dự án cũng đã có nguyên tắc không dịch ngược tweak trả phí.
 - **Bổ sung lúc 19:56:** anh Đạt đã **xoá** dự án Control Center. Mục 9 đổi từ "tạm đóng băng" thành **"đã ngừng và xoá"**. Mục 6.6 bỏ phần "giữ, sửa hay bỏ" kênh PR: kênh PR là cách làm chính thức, đợt đo đầu dùng để điều chỉnh.
+- **Sửa theo rà soát vòng 1 của Codex** (Head `6783fa5`). Bơ đã tổng hợp và anh Đạt duyệt lúc 20:02. Sửa đúng sáu điểm:
+  1. **P1:** quyết định merge phải riêng biệt, nêu hành động, repo, PR, nhánh đích, Head SHA đầy đủ và nguồn quyết định. Bản ghi của Claude chỉ là bằng chứng. Đồng bộ mục 2.3, 7.1, 7.2 và mẫu PR. PR phân phối cần quyết định merge sau khi đã có PR.
+  2. **P1:** khoá SHA lúc merge. Kiểm lại Head, đích, ủy quyền, CI và kết luận ngay trước thao tác, rồi gọi merge kèm `sha` hoặc `expectedHeadOid`. Không khoá được thì dừng.
+  3. **P1:** cần kết luận còn hiệu lực của Reviewer và tổng hợp của Bơ cho đúng Head. Không còn phát hiện chặn, kể cả trong review "Comment".
+  4. **P2:** ngoại lệ "bảo đảm bằng quy chế" chỉ áp dụng cho bình luận trên PR đã giao. Push và merge vẫn phải kiểm tra quyền thực tế. Ủy quyền merge không kéo theo quyền chuẩn bị PR phân phối.
+  5. **P2:** checklist 4.2 thêm kết quả "chưa xác minh". Mục 5 yêu cầu kiểm tra cả khả dụng lẫn chữ ký, nêu rõ `@try` không bảo đảm ABI. Mục 3 thêm callback đến sau teardown.
+  6. **P3:** bỏ Control Center khỏi nơi lưu hồ sơ ở mục 6.1.
+  - Không thêm cổng. Không đổi mã tweak hay workflow. Không nới bảo vệ an toàn.

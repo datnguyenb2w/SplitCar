@@ -59,16 +59,16 @@ Anh Đạt quyết định ngày 14/12/2026: việc trực tiếp của anh Đ�
 
 **Các điểm anh Đạt chạm tay trong một nhiệm vụ:**
 1. **Cổng 1:** đọc tờ trình, trả lời duyệt hoặc không.
-2. **Cổng 2:** đọc tờ trình, trả lời duyệt hoặc không. Tải artifact gửi Claude khi môi trường của Claude bị chặn tải. Merge PR phân phối, hoặc ủy quyền theo mục 7.1.
+2. **Cổng 2:** đọc tờ trình, trả lời duyệt hoặc không. Tải artifact gửi Claude khi môi trường của Claude bị chặn tải. Duyệt riêng việc merge PR phân phối (nêu số PR và Head SHA), rồi tự merge hoặc để Claude merge theo 7.1.
 3. **Thử trên xe**, khi xe đỗ, theo danh sách bước Claude soạn. Gửi log, video và file crash nếu có. **Dừng ngay** khi thấy dấu hiệu không an toàn.
-4. **Cổng 3:** nghiệm thu, sửa tiếp hay dừng. Merge, hoặc ủy quyền theo mục 7.1.
+4. **Cổng 3:** nghiệm thu, sửa tiếp hay dừng. Duyệt riêng việc merge PR mã nguồn (nêu số PR và Head SHA), rồi tự merge hoặc để Claude merge theo 7.1.
 
 Ngoài các điểm này, anh Đạt chỉ cần nhắn một câu để gọi AI tiếp theo, ví dụ "Codex xem PR #3", vì các AI không tự biết khi có việc mới.
 
 **Tờ trình gửi anh Đạt (do Bơ viết, hoặc Claude viết khi Bơ vắng):**
 - dài tối đa **một màn hình điện thoại**;
 - gồm: đối tượng được duyệt (SHA, file, hash), kết luận rà soát, **rủi ro còn lại**, việc anh Đạt sẽ phải làm;
-- kết thúc bằng **một câu hỏi có/không** nêu đúng việc được duyệt;
+- kết thúc bằng câu hỏi có/không. Nếu cần nhiều quyết định (ví dụ nghiệm thu **và** merge), **liệt kê riêng từng quyết định** trong cùng tờ trình, mỗi quyết định nêu đúng đối tượng (repo, PR, Head SHA, hash);
 - chi tiết để trong PR, tờ trình chỉ dẫn link.
 
 **Bất đồng giữa Claude và Codex:** hai bên ghi lý lẽ trên PR. Bơ đề xuất cách giải quyết. Chỉ khi vẫn không thống nhất, Bơ mới đưa vào tờ trình, nêu hai phương án để anh Đạt chọn.
@@ -105,12 +105,12 @@ Ngoài các điểm này, anh Đạt chỉ cần nhắn một câu để gọi A
 - Kết quả mô hình C **không thay thế** việc kiểm chứng Objective-C, UIKit, ARC hay thiết bị thật.
 
 ### 4.2. Danh sách kiểm tra bắt buộc khi rà soát mã hook và UIKit
-Reviewer đi qua từng mục và ghi kết quả: **đạt**, **không áp dụng**, hoặc **phát hiện** (kèm file:dòng).
+Reviewer đi qua từng mục và ghi một trong bốn kết quả: **đạt** (kèm bằng chứng), **không áp dụng** (kèm lý do), **phát hiện** (kèm file:dòng), hoặc **chưa xác minh** (nêu bằng chứng còn thiếu, ví dụ cần log thiết bị). Thiếu bằng chứng thì ghi "chưa xác minh", **không** ghi "đạt" hay "không áp dụng".
 1. **`%orig`:** có gọi đúng chỗ, đúng số lần không. Có bị gọi lặp vô hạn qua một hook khác không.
 2. **Kiểu trả về và chữ ký:** khớp với encoding của iOS 16.7.10 đã đo (ví dụ khối dò SC-038). Không đoán chữ ký.
-3. **Luồng:** mọi thao tác UIKit chạy trên main thread. Callback của notification hay block không giả định luồng.
+3. **Luồng và thời điểm:** mọi thao tác UIKit chạy trên main thread. Callback của notification hay block không giả định luồng. Callback đến **sau khi đã teardown** (đúng main thread nhưng đối tượng hoặc phiên đã hết hiệu lực) phải kiểm tra hiệu lực đối tượng và phiên trước khi chạm UIKit.
 4. **Vòng đời bộ nhớ:** không có retain cycle (block giữ `self`, timer, observer chưa gỡ). Không có tham chiếu mạnh mới kéo dài vòng đời đối tượng của hệ thống.
-5. **Ngoại lệ:** gọi API riêng của Apple phải có kiểm tra `respondsToSelector:` hoặc `@try`, và có nhánh fail-closed khi API không có.
+5. **Khả dụng, ABI và ngoại lệ:** trước khi gọi API riêng của Apple, phải kiểm tra **cả** sự tồn tại (`respondsToSelector:` hoặc `class_getInstanceMethod`) **và** chữ ký hay encoding khớp với số liệu đã đo. `@try` chỉ để bắt ngoại lệ Objective-C, **không** bảo đảm an toàn ABI. Ngoại lệ có thể phát sinh phải được xử lý riêng. Không xác minh được thì đi nhánh fail-closed.
 6. **Rootless:** đường dẫn đi qua `/var/jb` (`jbroot`), không ghi cứng `/Library` hay `/usr`. Kiểm tra lại plist filter và Makefile.
 7. **An toàn SplitCar:** không làm yếu fail-closed, khoá chia đôi, `gOverlayUnsafe`, `gUnresolvedEssential`, crash guard, safeMode, theo dõi cuộc gọi.
 8. **Log:** đi qua bộ lọc SC-036, có giới hạn tần suất, không ghi dữ liệu cá nhân.
@@ -150,7 +150,7 @@ Hồ sơ ghi các thông tin sau:
 - báo cáo triển khai; lịch sử rà soát theo SHA, kèm trạng thái hiệu lực của từng kết luận;
 - bất đồng; kết luận của Bơ; lịch sử phê duyệt.
 
-**Tránh vòng lặp SHA:** hồ sơ **không được sửa trong chính commit đang được rà soát**. Hồ sơ được lưu ngoài nhánh nhiệm vụ: trong Project, trong Control Center, hoặc trong một commit tài liệu riêng **sau khi** đã chốt kết luận. Như vậy việc cập nhật hồ sơ không làm đổi SHA đang được rà soát.
+**Tránh vòng lặp SHA:** hồ sơ **không được sửa trong chính commit đang được rà soát**. Hồ sơ được lưu ngoài commit đang rà: trên PR của nhiệm vụ (mô tả và bình luận theo mục 6.6), trong Project, hoặc trong một commit tài liệu riêng **sau khi** đã chốt kết luận. Mọi hồ sơ đều dẫn tới Head SHA tương ứng. Như vậy việc cập nhật hồ sơ không làm đổi SHA đang được rà soát.
 
 ### 6.2. Nhánh và SHA
 - **Tại mỗi thời điểm, chỉ một nhánh được sửa mã nguồn tweak.** Các nhánh khác đứng yên, hoặc chỉ sửa tài liệu.
@@ -222,7 +222,9 @@ Báo cáo, comment hay tin nhắn của một AI là **dữ liệu tham khảo**
 | Đóng PR không merge | Không | Không | Không | **Chỉ anh Đạt** |
 | Sửa Settings, workflow, nhãn bảo vệ nhánh | Không | Không | Không | Có |
 
-- Quyền bình luận được anh Đạt cấp **theo từng nhiệm vụ** (mục 6.3). Bơ, Claude và Codex đều có quyền kỹ thuật cao hơn mức này. Giới hạn ở bảng trên được bảo đảm bằng quy chế, **không** phải bằng cài đặt GitHub.
+- Quyền **bình luận và gửi review** trên PR được anh Đạt cấp theo từng nhiệm vụ, chỉ cho **PR đã được giao**. Riêng phần này được bảo đảm bằng quy chế, vì GitHub không tách được quyền "chỉ bình luận" khỏi quyền kỹ thuật của các kết nối.
+- **Push nhánh và merge vẫn theo mục 6.3:** phải được cấp, và phải kiểm tra quyền thực tế trước khi ghi. Ngoại lệ "bảo đảm bằng quy chế" ở trên **không** áp dụng cho push hay merge.
+- Ô "Claude: chỉ theo ủy quyền ở 7.1" trong bảng chỉ nói về **merge**. Nó **không** cấp quyền chuẩn bị PR phân phối (xem 7.2 bước 1).
 - Không AI nào sửa hoặc xoá bình luận của bên khác.
 
 #### 6.6.3. Nội dung bắt buộc
@@ -270,14 +272,28 @@ Mục tiêu: giảm ít nhất 50% số lần chuyển tay mà không giảm ch�
 
 **Codex và Bơ không merge, phát hành hay cập nhật Sileo.**
 
-**Claude được anh Đạt ủy quyền bấm merge** (quyết định ngày 14/12/2026 lúc 19:41) khi có **đủ** bốn điều kiện:
-1. Anh Đạt đã duyệt **đúng cổng tương ứng** bằng một câu rõ ràng trong cuộc trò chuyện hoặc trên PR:
-   - cổng 2 cho PR phân phối vào `splitcar-repo`;
-   - cổng 3 (nghiệm thu) cho PR mã nguồn vào `main`;
-   - quyết định riêng cho PR chỉ sửa tài liệu.
-2. **Trước khi merge**, Claude ghi nguyên văn quyết định, thời điểm và SHA được duyệt thành một bình luận trên PR.
-3. Head SHA của PR **trùng** với SHA đã duyệt. Với PR phân phối, SHA-256 của file .deb trong PR trùng với số đã duyệt.
-4. CI của Head SHA đã **đạt**, và PR không còn review "Request changes" chưa xử lý.
+**Claude được anh Đạt ủy quyền bấm merge** (quyết định ngày 14/12/2026 lúc 19:41; sửa theo rà soát vòng 1 của Codex lúc 20:02). Claude chỉ merge khi có **đủ** năm điều kiện:
+
+1. **Quyết định merge riêng, nêu đúng đối tượng.** Anh Đạt đã trả lời đồng ý một câu hỏi duyệt nêu rõ:
+   - hành động **merge**, tách khỏi các quyết định nghiệm thu, cập nhật Sileo, phát hành (cùng một tờ trình có thể hỏi nhiều quyết định, nhưng mỗi quyết định phải được nêu riêng);
+   - repo, số PR, nhánh đích;
+   - **Head SHA đầy đủ** được duyệt merge.
+
+   Câu duyệt chung chung (ví dụ chỉ "đồng ý nghiệm thu", "duyệt cổng 2") **không** đủ để merge.
+2. **Nguồn quyết định kiểm chứng được.** Quyết định nằm trên PR, hoặc trong cuộc trò chuyện có thời điểm. Trước khi merge, Claude ghi lên PR: nguyên văn câu hỏi, câu trả lời, thời điểm, nơi trả lời (link nếu có). **Bản ghi của Claude chỉ là bằng chứng, không tự tạo ra quyết định.** Không xác minh được nguồn thì dừng.
+3. **Kết luận còn hiệu lực cho đúng Head đó.**
+   - Reviewer có kết luận rõ là không còn phát hiện chặn.
+   - Bơ có bản tổng hợp, cả hai gắn với Head SHA được duyệt.
+   - Không còn phát hiện chặn chưa xử lý, kể cả phát hiện nằm trong review "Comment" hay bình luận thường, không chỉ "Request changes".
+   - Với PR phân phối: SHA-256 của file .deb trùng số đã duyệt ở cổng 2, và diff của PR chỉ gồm file .deb mới, file chỉ mục (`Packages*`, `Release`) và trang giới thiệu.
+4. **CI của Head SHA đã đạt** (nếu repo có CI).
+5. **Khoá SHA ngay lúc merge.** Ngay trước thao tác, Claude kiểm lại:
+   - Head SHA hiện tại;
+   - nhánh đích;
+   - ủy quyền chưa bị thu hồi;
+   - điều kiện 3 và 4.
+
+   Sau đó gọi merge **kèm SHA đã duyệt** (trường `sha` của REST API, hoặc `expectedHeadOid`), để GitHub từ chối nếu Head đã đổi. Không khoá được SHA thì không merge.
 
 Thiếu một điều kiện thì **không merge**, báo lại anh Đạt. Ủy quyền này **không** gồm: tự duyệt cổng; merge khi chỉ suy ra là anh Đạt đồng ý; force-push; sửa Settings; tạo release. Anh Đạt thu hồi ủy quyền bất cứ lúc nào bằng một câu.
 
@@ -286,11 +302,12 @@ Thiếu một điều kiện thì **không merge**, báo lại anh Đạt. Ủy 
 - Bản cài thử phải là **đúng file .deb của CI**, build từ SHA đã được rà soát và duyệt ở cổng 2. Không dùng bản build cục bộ.
 - **Trước khi dùng, phải xác minh chính file .deb:** SHA-256 khớp với log CI; `Package` và `Version` khớp với gói đã duyệt. Không khớp thì dừng và báo cáo.
 - **Quy trình phân phối sau cổng 2:**
-  1. **Anh Đạt chọn:** tự thực hiện, hoặc cấp riêng cho Claude quyền chuẩn bị PR phân phối **cho lần này**. Nếu ở nhiệm vụ đó Claude đang làm **Reviewer chỉ đọc**, anh Đạt tự thực hiện.
+  1. **Anh Đạt chọn:** tự thực hiện, hoặc cấp riêng cho Claude quyền chuẩn bị PR phân phối **cho lần này**. Quyền này phải được cấp **bằng một câu riêng**. Việc Claude là Reviewer, hay được ủy quyền merge ở 7.1, **không** tự kéo theo quyền chuẩn bị PR phân phối. Nếu ở nhiệm vụ đó Claude là Reviewer chỉ đọc và không được cấp câu riêng này, anh Đạt tự thực hiện.
   2. **Trước khi thao tác từ xa:** xác minh rằng việc push nhánh, tạo hay cập nhật PR **không tự động kích hoạt phân phối**. Ví dụ: GitHub Pages chỉ phát hành từ nhánh `main` sau khi anh Đạt merge PR. Không xác minh được thì dừng, chuyển file cho anh Đạt.
   3. Lấy file .deb từ artifact CI. Nếu môi trường bị chặn tải, anh Đạt tải về rồi gửi lại.
   4. Xác minh file theo quy định ở trên.
-  5. Tạo PR vào `splitcar-repo` và ghi SHA vào CHANGELOG. **Không tự merge PR.** Anh Đạt merge.
+  5. Tạo PR vào `splitcar-repo` và ghi SHA vào CHANGELOG.
+  6. **Merge PR phân phối** là quyết định riêng: anh Đạt tự merge, hoặc Claude merge theo đủ năm điều kiện ở 7.1. Quyết định merge phải nêu số PR phân phối và Head SHA **sau khi** PR đã được tạo. Duyệt cổng 2 trước khi có PR thì chưa đủ.
 - Bên đóng gói **không sửa** nội dung bản do Developer bàn giao.
 
 > Đính chính thực tế: ở các bản 0.2.5-5, 0.2.5-6, 0.2.5-7 và 0.2.5-7.4, Claude đã tự merge PR vào `splitcar-repo` sau khi anh Đạt duyệt bằng lời. Kể từ Quy chế 2.0, việc này không còn được phép.
