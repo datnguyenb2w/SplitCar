@@ -463,3 +463,10 @@ Cả hai được giữ lại làm bảo vệ phòng hờ.
 
 ### Kết quả thử trên xe
 Chưa có.
+
+### 0.2.5-7.4: phát hành để thử T1 (14/12/2026)
+- Codex 05 chấp nhận có điều kiện. Bơ đồng ý trình chủ dự án duyệt T1/T4. Chủ dự án duyệt.
+- File cài lấy từ artifact CI run 49135734620 (chủ dự án tải về và gửi lại).
+- Claude đã đối chiếu SHA-256 `0dbc8537068087311ddedff9bf83bfb68b43c4d8dacfb7ae9c4dadd6f6dde183`: khớp với log CI.
+- Nguồn Sileo `splitcar-repo` được cập nhật qua PR #5 (thay bản 0.2.5-6).
+- Thứ tự thử: T1 trước; T4 chỉ làm khi Bơ đánh giá T1 đạt. Chưa thử T3a và T5.
