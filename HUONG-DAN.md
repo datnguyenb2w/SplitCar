@@ -130,18 +130,22 @@ Bản này **không đổi hành vi**. Nó chỉ thêm log chẩn đoán, và lo
 
 **Công tắc** `diagScreenLife` trong `/var/mobile/Library/Preferences/vn.splitcar.plist`:
 - **Mặc định TẮT** (không có khoá). Khi tắt, SplitCar chạy y như 0.2.5-8, log không có dòng `[diag]`.
-- **Bật:** dùng Filza thêm khoá `diagScreenLife`, kiểu **Boolean**, giá trị **YES**. Sau đó **respring**. Kiểu khác Boolean (chuỗi "YES", số…) đều bị coi là TẮT.
+- **Bật:** dùng Filza thêm khoá `diagScreenLife`, kiểu **Boolean**, giá trị **YES**. Sau đó **respring**. Chỉ kiểu Boolean mới bật được. Số (1, 2, 1.0), chuỗi "YES" hay mảng đều bị coi là TẮT.
 - **Tắt lại:** xoá khoá hoặc đặt NO, rồi respring.
 
 **T1 (công tắc TẮT):** làm như T1 của 0.2.5-8. Log **không được có** dòng `[diag]`.
 
 **T4b (công tắc BẬT, respring trước, quay video có thấy tay rút cáp):**
 1. **(a) Có cửa sổ:** cắm cáp, chờ bong bóng hiện. Rút cáp, **chờ 10 giây**, rồi cắm lại. Làm **3 lần**. Thêm 1 lần chờ **70 giây**.
-2. **(b) Không có cửa sổ:** cắm cáp rồi **rút ngay trong khoảng 2 giây**, trước khi bong bóng kịp hiện. Làm **2 lần**. Trong log, khoảng thời gian đó không được có dòng `[window] #n tao`. Nếu có thì lần đó không tính là (b).
+2. **(b) Không có cửa sổ:** trước tiên **rút cáp và chờ bong bóng cũ biến mất hẳn** (log có `teardown: HOAN TAT` của cửa sổ cuối). Sau đó cắm cáp rồi **rút ngay trong khoảng 2 giây**, trước khi bong bóng kịp hiện. Làm **2 lần**.
+   - Một lần chỉ được tính là (b) khi log cho thấy **cả hai** điều sau:
+     - dòng `[diag] S1 ket noi` và `[diag] S1 ngat` của lần đó đều có `cua_so_dang_chan_doan=#0`;
+     - giữa hai dòng đó không có dòng `[window] #n tao`.
+   - Thiếu một trong hai thì ghi lần đó là **"chưa xác minh"**, không tính là (b).
 3. Gửi log `splitcar-*.log` kèm video. Trong video, đọc to hoặc ghi lại giờ mỗi lần rút cáp để đối chiếu với log.
 
 **Đọc log:**
-- `[diag] S1`: thông báo kết nối hoặc ngắt của màn hình.
+- `[diag] S1`: thông báo kết nối hoặc ngắt của màn hình, ghi **trước** khi SplitCar xử lý. Số `t=` là thời gian tính từ lúc máy khởi động, dùng để xếp thứ tự các dòng.
 - `[diag] S2`: trạng thái scene trên màn hình xe.
 - `[diag] S3`: cửa sổ SplitCar bị ẩn hoặc hiện.
 - `[diag] S4`: mẫu 1 giây một lần, chỉ ghi khi có thay đổi.

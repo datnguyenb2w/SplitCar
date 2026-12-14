@@ -632,3 +632,20 @@ Quy chế 2.0 được chủ dự án phê duyệt và có hiệu lực từ 14/
   - Phần Objective-C mới chỉ được kiểm cú pháp bằng clang với khai báo giả lập, **chưa** build với iOS SDK (CI sẽ build).
   - Không có test tự động cho logic Objective-C. Các ca A1–D5 được đối chiếu tĩnh trong bàn giao, phần còn lại chờ thiết bị.
 - **Chưa thử trên xe.**
+
+### NV-02 sau rà soát vòng 1 (Claude, 14/12/2026)
+- **Mục 1:** log `[diag]` không đi qua `SCLogImpl` nữa. Log dùng đường riêng: lọc SC-036, rồi ghi NSLog và file. Nhờ vậy không dùng chung ngân sách 20 dòng/giây và 5.000 dòng của SC-029 với log an toàn. Trần riêng vẫn giữ: 200 dòng, 5 dòng/giây.
+- **Mục 2:** mọi hàm và callback chẩn đoán đều có lớp chặn ngoại lệ ngoài cùng. Đọc `activationState`, `role`, `windowScene` qua hàm an toàn. `SCDiagWindowEnded` dọn trạng thái trong `@finally`.
+- **Mục 3:**
+  - S1 ghi **ngay khi vào** observer, trước khi SplitCar xử lý. Mốc thời gian lấy theo `systemUptime`.
+  - S3 vẫn nhận ra cửa sổ đang teardown, nhờ một tham chiếu yếu riêng.
+- **Mục 4:** công tắc chỉ nhận Boolean thật (`CFBoolean`).
+- **Mục 5:** logic ngân sách log và cổng ghi S4 được tách ra `src/SCDiagCore.c`.
+  - Mẫu chỉ được đánh dấu "đã ghi" khi dòng log thực sự được ghi.
+  - Giữ mốc phát hiện thay đổi, đếm các thay đổi bị mất.
+  - Giới hạn S4 tối đa 1 dòng/giây tính theo thời gian thực.
+- **Mục 6:**
+  - S2 chỉ ghi scene liên kết được với màn hình hoặc scene của SplitCar; scene không đọc được màn hình ghi là "chưa xác định".
+  - Cập nhật scene xuất hiện muộn (S5b).
+  - HUONG-DAN siết tiêu chí T4b(b).
+- **Test mới** `tests/diag_core_test.c`: 102 phép kiểm. Kiểm tra độ nhạy bắt được 9/9 lỗi cài vào bản sao. Workflow **không đổi**, nên test này chạy độc lập.
