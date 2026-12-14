@@ -8,5 +8,543 @@ Quy ước: mỗi lần sửa ghi rõ **ai sửa** (Claude / ChatGPT / anh), **s
 - Hook: SpringBoard (phát hiện CarPlay), FBScene + SBSuspendedUnderLockManager (giữ app chạy khi khoá máy hoặc mở app khác), SBSceneView (chống crash xoay), SBDeviceApplicationSceneView (placeholder trên iPhone), BKSDisplayServicesSetScreenBlanked; Apps.xm ép hướng xoay trong app.
 - Chưa thử trên máy thật.
 
-## 0.2.1 (ChatGPT, 2026-12-11): chờ đưa mã nguồn lên
-- Theo file .deb: bỏ các hook FBScene, SBSuspendedUnderLockManager, SBSceneView, SBDeviceApplicationSceneView, BKSDisplayServicesSetScreenBlanked và Apps.xm; plist chỉ nạp vào SpringBoard.
+## 0.2.0 (ChatGPT, 2026-12-11)
+- ARCHS chỉ còn arm64 (đủ cho iPhone X).
+- Comment lệnh vẽ placeholder trong SCAppSlot và lệnh gọi BKSDisplayServicesSetScreenBlanked(0) trong SCSplitWindow.
+- Comment các %init của hook FBScene, SBSuspendedUnderLockManager, SBSceneView, SBDeviceApplicationSceneView, và MSHookFunction cho BKSDisplayServicesSetScreenBlanked. Ghi chú trong code: "Disabled for stability".
+- Apps.xm vẫn được build, plist vẫn nạp vào UIKit.
+
+## 0.2.1 (ChatGPT, 2026-12-11)
+- Như 0.2.0, thêm: không build Apps.xm nữa (Makefile chỉ lấy SpringBoard.xm), bỏ com.apple.UIKit khỏi SplitCar.plist (tweak chỉ nạp vào SpringBoard).
+- Không thay đổi gì ở SCAppPicker, SCSplitWindow.h, SCAppSlot.h, common.h.
+- Lý do "stability" chưa được ghi lại; chưa có log/crash đi kèm.
+
+## 0.2.2 (Claude, 2026-12-12)
+- Bật lại các hook ChatGPT đã tắt, nhưng mỗi hook có công tắc riêng trong `/var/mobile/Library/Preferences/vn.splitcar.plist` (sửa bằng Filza, rồi respring):
+  - `hookKeepAlive` (FBScene + SBSuspendedUnderLockManager): mặc định BẬT
+  - `hookRotationGuard` (SBSceneView): mặc định BẬT
+  - `hookPlaceholder` (SBDeviceApplicationSceneView + vẽ chữ trên iPhone): mặc định BẬT
+  - `hookScreenBlank` (BKSDisplayServicesSetScreenBlanked): mặc định TẮT. Bản 0.1.0 có thể làm màn hình iPhone sáng lại sau khi tắt, cần xem lại trước khi bật.
+- Bỏ hẳn lệnh `BKSDisplayServicesSetScreenBlanked(0)` khi tạo cửa sổ (đồng ý với ChatGPT: không nên tự làm sáng màn hình).
+- Chế độ an toàn tự động: nếu SpringBoard khởi động 3 lần liên tiếp mà không chạy ổn được 60 giây, tweak tự đặt `safeMode = YES` và chỉ giữ hook phát hiện CarPlay. Muốn bật lại: sửa `safeMode` thành NO rồi respring. Lưu ý: tự respring 3 lần liền trong vòng 1 phút cũng sẽ kích hoạt chế độ này.
+- Build lại Apps.xm và nạp vào UIKit (hook này chỉ hoạt động khi SpringBoard gửi lệnh xoay; bình thường chỉ gọi lại hàm gốc).
+- Log khi khởi động ghi rõ hook nào đang bật: tìm `[SplitCar] Nap vao SpringBoard`.
+
+## 0.2.3 (Claude, 2026-12-12): Stability & Recovery, sửa theo review của ChatGPT
+- **SC-001** (đồng ý): hook FBScene không còn `return` sớm. Khi iOS định đưa app đang chạy trên xe xuống nền, tweak sửa settings thành "tiền cảnh" rồi vẫn gọi hàm gốc kèm completion.
+- **SC-002** (đồng ý): chế độ an toàn giờ tắt SplitCar hoàn toàn (không hook, không tạo cửa sổ trên xe).
+- **SC-003** (đồng ý một phần): trước mỗi hook kiểm tra class, method và số tham số; thiếu thì bỏ qua và ghi log. Ghi type encoding vào log để đối chiếu. Đúng chữ ký đến từng kiểu dữ liệu thì chỉ kiểm chứng được trên máy thật.
+- **SC-004** (đồng ý): Apps.xm không hook gì lúc app khởi động, chỉ cài hook xoay khi SpringBoard báo app đó được đưa lên xe.
+- **SC-005** (đồng ý, nặng hơn đánh giá ban đầu): hook SBSceneView chỉ đổi hướng cho scene đang chạy trên xe. Bản cũ ảnh hưởng mọi app trên iPhone khi máy nằm ngửa.
+- **SC-006** (đồng ý một phần): cửa sổ đếm crash rút còn 30 giây. Không phân biệt triệt để được respring tay và crash; đã ghi rõ trong HUONG-DAN.
+- **SC-007** (đồng ý): GitHub Actions cố định Xcode 15.4, commit Theos, commit SDK.
+- Bỏ hẳn hook BKSDisplayServicesSetScreenBlanked: bản 0.1.0 thực chất làm màn hình iPhone sáng lại sau 1 giây (trái quy tắc 7 trong AGENTS.md).
+- Thêm log chi tiết `[window]` / `[slot]`: tạo, khởi động, layout, cập nhật scene, giải phóng.
+- Cảnh báo trên màn hình xe nếu phát hiện CarBridge / CarPlayEnable / SidePlay đang cài.
+- Không thêm tính năng giao diện mới. Chưa thử trên máy thật.
+
+## 0.3.0~probe1 (Claude, 2026-12-12): gói thăm dò cho cách B
+- Gói riêng `vn.splitcar.probe` (thư mục `probe/`), nạp vào process CarPlay và CarPlayTemplateUIHost. **Chỉ ghi log, không thay đổi giao diện.**
+- Ghi danh sách thư viện đã nạp (kể cả CarBridge, nếu có), toàn bộ class/method/type encoding của DashBoard.framework và file chạy chính, và các method có từ khoá split/layout/sceneFrame/present/launch/background...
+- Quan sát (gọi hàm gốc ngay, không đổi kết quả, chỉ hook khi encoding khớp): `-[DBDashboard handleEvent:]`, `sceneFrameForAppInfo:proxyAppInfo:`, `_launchAppWithInfo:forURL:`.
+- File log: `/var/mobile/Library/Logs/SplitCar/probe-*.log` (nếu không ghi được: `/var/tmp/SplitCar/`).
+- Hướng đi dựa trên mô tả công khai của dự án CarDuo (README); không dùng code của CarDuo, SidePlay2 hay CarBridge.
+- Chưa thử trên máy thật.
+
+### Sửa CI (Claude, 2026-12-12)
+- GitHub Actions: đổi runner `macos-14` sang `macos-15` (GitHub đã ngừng hỗ trợ macos-14 từ 2/11/2026, job bị huỷ ngay), Xcode 16.4. Giữ nguyên commit Theos và SDK. Do ChatGPT phát hiện.
+
+## 0.3.0~probe2 (Claude, 2026-12-12): Probe thụ động + CI, theo review của Bơ (ChatGPT)
+- **SC-009** (đồng ý): bỏ hẳn 3 hook quan sát. Probe giờ chỉ đọc metadata Objective-C runtime, không hook, không gọi hàm nào của DashBoard. Binary không còn liên kết CydiaSubstrate. Mọi thao tác ghi log nằm trong `@try`: lỗi ghi (hết dung lượng, mất quyền) chỉ tắt log. Không ghi URL.
+- **SC-010** (đồng ý một phần): không còn hook nên không còn phải kiểm tra ABI.
+- **SC-013** (đồng ý): dump đầy đủ chỉ 1 lần cho mỗi phiên bản iOS (file mốc `.dumped-<probe>-<build>-<process>`); những lần cắm xe sau chỉ ghi vài dòng. Giữ tối đa 3 file log, mỗi file tối đa 8 MB. Muốn dump lại: xoá file `.dumped-*`.
+- **SC-014** (đồng ý): GitHub Actions tách 2 job độc lập (goi chính lỗi không chặn Probe), mỗi gói một artifact riêng tên `<goi>-<version>-<commit>`, kèm file `.sha256`; log build in `dpkg-deb -I` / `-c`.
+- Chưa thử trên máy thật.
+
+## 0.2.4 (Claude, 2026-12-12): sửa tối thiểu cách A theo review của Bơ (ChatGPT)
+- **SC-008** (đồng ý): hook FBScene chỉ *chuẩn bị* settings trong `@try`. Hàm gốc được gọi **đúng một lần**, ở ngoài `@try`, trong hai nhánh if/else loại trừ nhau. Chuẩn bị lỗi thì dùng settings gốc của iOS.
+- **SC-011** (đồng ý một phần): mỗi lần SpringBoard khởi động, kể cả ở chế độ an toàn, gửi thông báo `vn.splitcar.reset` sau 3 giây. App đã bị ép hướng từ phiên trước sẽ bỏ ép và trở về hướng của thiết bị. Hook đã cài trong app vẫn còn đến khi app tắt, nhưng chỉ gọi hàm gốc. HUONG-DAN không còn ghi "tắt hoàn toàn".
+- **SC-012** (đồng ý một phần, ưu tiên thấp): **để sau**. Phạm vi xoay chỉ trong process của chính app đang trên xe; sẽ xem lại nếu còn giữ cách A.
+- Gốc nhánh: `claude/v0.3.0-probe2` (repo có cả gói chính và Probe).
+- Chưa thử trên máy thật.
+
+## 0.2.5 (Claude, 2026-12-13): sửa theo rà soát v0.2.4 và phản biện của Bơ
+Nhánh `claude/v0.2.5` tách từ `claude/v0.2.4`. **Chưa thử trên máy thật. Bản build CI chỉ để kiểm tra, không phải bản phát hành; chờ Bơ rà soát và chủ dự án đồng ý mới cài.**
+
+- **SC-015** (an toàn, video khi lái): **không sửa** theo quyết định của chủ dự án (13/12). Trạng thái: *chưa đạt tiêu chí an toàn; chủ dự án chấp nhận rủi ro*.
+- **SC-016** (che cuộc gọi): theo dõi cuộc gọi bằng `CXCallObserver` (CallKit chỉ nạp trong SpringBoard). Có cuộc gọi thì tự thu nhỏ, và không cho mở chia đôi trong lúc gọi. Công tắc `hookCallMinimize`. Thêm nút 🏠 "về CarPlay" màu xanh, cố định trên cùng dock (thay nút ⊗).
+- **SC-017** (tạo ô lỗi để app chạy ngầm): tách `init` (an toàn) và `start` (có thể lỗi). Lỗi thì `tearDown` chính đối tượng đang dở.
+- **SC-018** (giải phóng bỏ sót bước): `tearDown` chia 7 bước, mỗi bước một `@try`. Bước đưa app về nền luôn được thử.
+- **SC-019 + SC-028** (kết nối): số thế hệ cho mỗi sự kiện cắm/rút, lệnh hẹn giờ cũ bị bỏ qua. Màn hình xe khác màn hình đang gắn thì giải phóng và dựng lại cửa sổ.
+- **SC-020 + SC-027** (app bị tắt): ngoài `FBSceneMonitor`, thêm bộ kiểm tra mỗi 3 giây (2 lần không thấy scene = app đã tắt). Mỗi ô một timer, tham chiếu yếu, huỷ trong `tearDown`/`dealloc`. Báo app tắt chỉ một lần.
+- **SC-021 + SC-024 + SC-025** (chữ ký hàm):
+  - Hook chỉ cài khi **toàn bộ** type encoding (kiểu trả về + tham số, đã chuẩn hoá) khớp.
+  - Hook khoá máy chọn biến thể `int`/`BOOL` theo encoding thực tế.
+  - Completion block nhận `BOOL`.
+  - Các hàm **trả về void** gọi bằng `objcInvokeV` thay vì ép kiểu trả về object (tránh ARC giữ/thả giá trị rác).
+  - Tự kiểm tra 26 API khi khởi động; thiếu hoặc lệch API lõi thì không host app và báo trên màn hình xe.
+- **SC-022** (cảnh báo xung đột): liệt kê mọi tweak tìm thấy (thêm đường dẫn `/var/jb/usr/lib/TweakInject`). CarBridge chỉ ghi log. SidePlay/CarPlayEnable cảnh báo một lần mỗi phiên.
+- **SC-026** (bộ đếm bỏ sót): cờ `sessionActive`. 2 phiên chia đôi liên tiếp kết thúc bất thường thì vào chế độ an toàn. Bắt được cả crash xảy ra sau mốc 30 giây.
+- **SC-029** (log): giới hạn khoảng 20 dòng/giây (báo số dòng bị bỏ). Log bố cục chỉ ghi khi bố cục thực sự đổi. SplitCar không ghi file log riêng.
+- **SC-030** (giao diện CarPlay): thu nhỏ trả màn hình xe cho CarPlay (cửa sổ chỉ còn 56×56). Không gọi `makeKey` cho cửa sổ SplitCar. Log trạng thái key window khi thu nhỏ để kiểm tra núm xoay / nút vô lăng ở T20.
+- **Không đổi:** SC-012 (hoãn), SC-023 (quy tắc thử: không mở cùng app ở hai nơi). CarBridge giữ độc lập, không sửa hay phân tích.
+
+### 0.2.5-2 (Claude, 2026-12-13): sửa theo phản biện độc lập của Bơ (commit gốc `9ccda6b`)
+Vẫn **chưa thử trên máy thật, chưa phát hành**.
+- **SC-021, SC-025** (đồng ý): bỏ việc gộp kiểu khi chuẩn hoá encoding. Chỉ bỏ offset, qualifier và tên class. Mỗi biến thể được chấp nhận phải liệt kê tường minh, và chỉ liệt kê khi điểm gọi truyền/nhận đúng kích thước đó (`_setCurrentMode:` và `setDisplayMode:…` chấp nhận `q`/`Q` vì cùng truyền 64 bit). Hook SBSceneView và placeholder chỉ nhận đúng `q`. Hook khoá máy có 3 hàm riêng cho `long long` / `int` / `BOOL`.
+- **SC-024** (đồng ý): không khẳng định kiểu tham số completion nữa. Block khai báo **không tham số** và không đọc kết quả. iOS gọi block với tham số thừa vẫn an toàn ABI trên arm64.
+- **SC-031** (đồng ý): `setCompletionBlock:` và `begin` chuyển sang API lõi. Icon app chỉ lấy qua `SCIconForBundle` khi API icon đã xác minh đúng `@@:@id`.
+- **SC-032** (đồng ý): chia API lõi thành nhóm *cửa sổ* (`_isCarScreen`) và nhóm *host app*. Lệch nhóm cửa sổ thì không tạo cửa sổ trên xe. Lệch nhóm host app thì quyết định ngay khi tạo cửa sổ: bong bóng đỏ ⚠, không bao giờ mở rộng toàn màn hình. `UIRootSceneWindow` là API phụ vì có cách dự phòng `UIWindow.screen`.
+- **SC-033** (đồng ý): hook xoay trong app kiểm tra đủ chữ ký `v@:qdB`.
+- **SC-034** (đồng ý): bộ canh khởi động 20 giây từ lúc `start`. Hết hạn mà app chưa xong thì huỷ ô và báo lỗi trên xe.
+- **SC-035** (đồng ý): không xác định được trạng thái cuộc gọi thì coi như **đang có cuộc gọi**. Không có `CXCallObserver` thì khoá chia đôi (bong bóng đỏ), trừ khi chủ dự án tự tắt `hookCallMinimize` (có log cảnh báo).
+- **SC-029** (đồng ý): tách hai giới hạn. *Tần suất*: ~20 dòng/giây. *Tổng*: tối đa 5000 dòng mỗi lần process chạy. *Lưu trữ*: SplitCar không ghi file; log nằm trong hệ thống log của iOS, dung lượng do iOS quản lý.
+- **SC-016, SC-030**: đã triển khai, **vẫn mở** cho tới khi T6, T7, T19, T20 chứng minh cuộc gọi, Siri và cảnh báo không bị che.
+- **SC-015**: chưa đạt tiêu chí an toàn. Không thay đổi trong lần này; xem ghi chú mâu thuẫn trong báo cáo phản hồi.
+- **SC-015 (chốt 13/12/2026):** chủ dự án chọn cách hiểu (a): mọi ứng dụng được đưa lên CarPlay, không thêm cơ chế đi vòng mới. **Đóng thảo luận**; đã ghi vào AGENTS.md mục 6b.
+
+### 0.2.5-3 (Claude, 2026-12-13): theo kết quả rà soát độc lập 0.2.5-2 của Bơ
+- **SC-035** (đồng ý, lỗi thật): `calls` trả `nil` thì vòng lặp không chạy và bị hiểu là "không có cuộc gọi". Đã sửa: `calls` nil hoặc không phải mảng, hoặc phần tử không có `hasEnded`, đều coi là **đang có cuộc gọi**.
+- **SC-034** (đồng ý): bộ canh khởi động bắt đầu **trước** khi khởi tạo. **Giới hạn ghi rõ:** nếu khởi tạo treo đồng bộ trên main thread thì bộ canh cũng không chạy được (cùng thread). Khi đó iOS kill SpringBoard, và bộ đếm phiên bất thường (SC-026) ghi nhận.
+- **SC-025** (đồng ý, giới hạn): kiểm tra chữ ký dựa trên type encoding của runtime. Encoding không mô tả đủ mọi chi tiết ABI (bố cục struct lồng, kiểu của block…), nên **đây không phải bộ xác minh ABI hoàn chỉnh**. Chỉ thử trên máy thật mới xác nhận được.
+- **SC-024** (đồng ý, giới hạn): completion không đọc tham số, giảm rủi ro, nhưng **chữ ký thật chưa được xác minh**.
+- **SC-016, SC-030:** vẫn mở, chưa nghiệm thu an toàn.
+
+## 0.2.5-4 (Claude, 2026-12-13): SC-036 ghi log ra file
+Thiết kế đã được Bơ chấp thuận có điều kiện, chủ dự án duyệt. **Phạm vi duy nhất là SC-036**: không đổi hook, giao diện, cách host app hay cơ chế an toàn. Chưa thử trên máy thật; bản kiểm thử, không phải bản phát hành.
+- File mới `src/SCFileLog.mm`. Chỉ SpringBoard bật (`SCFileLogStart` gọi đầu `%ctor`, kể cả ở chế độ an toàn); ở process khác `SCFileLogWrite` không làm gì.
+- `/var/mobile/Library/Logs/SplitCar/splitcar-<ngày giờ>.log`; tối đa **5 file × 2 MB**. Xoay vòng **chỉ** xoá `splitcar-*.log`, không đụng `probe-*.log` / `.dumped-*` (yêu cầu 1, 2).
+- Ghi bằng `open`/`write`/`close` của POSIX, kiểm tra mã trả về, xử lý ghi thiếu và `EINTR`. Lỗi mở, ghi, ghi 0 byte, đóng hoặc vượt 2 MB thì **tắt ghi file cho hết lần chạy**, không thử lại (yêu cầu 3, 4).
+- Hàng đợi nối tiếp riêng, **tối đa 256 dòng chờ**; vượt thì bỏ dòng và ghi số dòng bị bỏ. Không ghi hay flush trên main thread (yêu cầu 5, 6).
+- Ghi thẳng bằng `write(2)`, không đệm trong process. Crash đột ngột có thể mất các dòng **còn trong hàng đợi**. Đã ghi trong HUONG-DAN (yêu cầu 7).
+- Giữ nguyên giới hạn SC-029: ~20 dòng/giây, 5000 dòng mỗi lần chạy. Chỉ những dòng qua được giới hạn mới ghi file.
+- Chế độ an toàn: vẫn ghi file, không bật hook hay giao diện (yêu cầu 8).
+- Header: định dạng log (1), phiên bản, commit, model máy, iOS + build, PID, Session ID (UUID ngẫu nhiên mỗi lần chạy), safeMode và các công tắc (yêu cầu 9).
+- Lọc định danh: UUID và chuỗi hex ≥ 24 ký tự (ví dụ thư mục preboot của Dopamine) được thay bằng `<id>` trong mọi dòng, kể cả nội dung ngoại lệ. Header không có UDID, serial hay tên máy (yêu cầu 10).
+- `Makefile` nhúng `SC_VERSION` (đọc từ `control`) và `SC_COMMIT` (`git describe --always --dirty --abbrev=12`). Không có git thì ghi `unknown`. Build có thay đổi chưa commit sẽ mang hậu tố `-dirty` (yêu cầu 11).
+- Công tắc mới `fileLog` (mặc định BẬT). Cập nhật `control`, `Makefile`, HUONG-DAN (yêu cầu 12).
+
+### 0.2.5-5 (Claude, 2026-12-13): sửa SC-036 theo rà soát độc lập 0.2.5-4 của Bơ
+Chỉ sửa SC-036; không đổi hook, giao diện, cách host app hay cơ chế an toàn. Chưa thử trên máy thật.
+- **SC-036.1** (đồng ý): tên file `splitcar-<ngày giờ>-<PID>.log`, mở bằng `O_EXCL`; trùng thì thêm hậu tố `-1`…`-9`. Mỗi phiên một file mới, `gBytes` luôn đúng.
+- **SC-036.2** (đồng ý):
+  - Giữ chỗ 256 byte cho dòng báo cắt **bên trong** giới hạn 2 MB.
+  - Không xoá được file cũ (hoặc không đọc được thư mục) thì **không tạo file mới**, tắt ghi file cho lần chạy đó.
+- **SC-036.3** (đồng ý): `SCFileLogStart` chỉ đọc cài đặt, dựng header và tạo hàng đợi. Tạo thư mục, xoay vòng, tạo bộ lọc, mở file đều chạy **trên hàng đợi**; mọi lỗi ở đó chỉ tắt ghi file.
+- **SC-036.4** (đồng ý): trạng thái dùng chung dùng C11 atomics (`atomic_bool gAccepting`, `atomic_int` cho số dòng chờ/bị bỏ, release/acquire khi công bố hàng đợi). `fd`, số byte, cờ tắt chỉ truy cập trên hàng đợi nối tiếp. Khởi động bằng `dispatch_once`.
+- **SC-036.5** (đồng ý): header ghi `safeMode(ban dau, truoc kiem tra crash)`. Ngay sau kiểm tra crash/phiên, SpringBoard ghi `[khoi dong] safeMode sau kiem tra = …`. Định dạng log tăng lên 2.
+- **SC-036.6** (đồng ý): ghi rõ trong header và HUONG-DAN rằng bộ lọc chỉ che UUID/hex dài, **không phải ẩn danh toàn diện**.
+- HUONG-DAN: sửa câu mâu thuẫn "SplitCar không ghi file log riêng".
+- Lọc định danh chuyển xuống hàng đợi, không tốn thời gian của thread gọi.
+
+## Kết quả thử trên máy thật: T1 với 0.2.5-5 (chủ dự án, 13/12/2026)
+- iPhone10,6, iOS 16.7.10 (20H350). Header log xác nhận đúng `commit 7f79ee4a9fd6`.
+- Tự kiểm tra **24/27 API khớp**; **5/5 hook** cài được với chữ ký chính xác. Hook khoá máy có chữ ký `B@:@@` (BOOL). **SC-021 đóng** (Bơ chấp nhận cho thiết bị đang thử).
+- Thiếu `-[SBMainDisplaySceneManager _sceneIdentityForApplication:createPrimaryIfRequired:]` (lõi) → chia đôi bị khoá. Thiếu `_layoutStateManager` và class `SBMainDisplaySceneLayoutViewController` (phụ).
+- CarPlay chưa cắm khi ghi log, nên chưa xác minh bong bóng đỏ và hành vi khoá.
+
+## 0.2.5-6 (Claude, 2026-12-13): chỉ chẩn đoán cho SC-038
+Bơ đồng ý về nguyên tắc, chủ dự án duyệt. **Không gọi hàm mới nào, không đổi hook, giao diện, cơ chế an toàn, SC-036.**
+- Khi tự kiểm tra thấy thiếu API host, ghi **một lần** khối `CHAN DOAN SC-038`: tên method có chữ "scene"/"identity" kèm chữ ký, của `SBMainDisplaySceneManager` cùng các lớp cha, `SBApplication`, `SBApplicationSceneHandleRequest`, `FBSSceneIdentity`. Tối đa 100 dòng. **Chỉ đọc metadata, không gọi method.**
+- Khối được ghi thành **một mục duy nhất** vào file log, không qua giới hạn 20 dòng/giây của `SCLog`, nên không bị mất dòng như Bơ lưu ý (SC-029).
+- HUONG-DAN: thêm mục "Giới hạn đã biết trên iOS 16.7.10".
+- SC-037 và việc chọn/gọi hàm thay thế (SC-038) để dành cho 0.2.5-7, sau khi có dữ liệu.
+
+## 0.2.5-7 (Claude, 2026-12-13): SC-039 phát hiện rút cáp + SC-038 dò khô
+Bơ duyệt có điều kiện, chủ dự án duyệt phạm vi. **Bong bóng vẫn khoá, không mở chia đôi, không làm SC-037, không đổi SC-036, bố cục, màu.**
+
+Kết quả thử 0.2.5-6 (log `splitcar-20261213-154859-10434.log`, video IMG_1739):
+- T1, T2, T2b đạt. Cửa sổ 640×240 pt, 11 lần chạm đều bị từ chối, CarPlay gốc vẫn dùng bình thường. Bơ đã xem video.
+- T2c đạt một phần: không crash, nhưng rút cáp không gây teardown. Đây là SC-039.
+
+### SC-039 (ưu tiên 1)
+Lý do: ở T2c (dòng 141, 147), sau khi rút cáp màn hình xe vẫn nằm trong `UIScreen.screens`.
+
+Cách phát hiện ngắt kết nối:
+- **Có thông báo ngắt, và `note.object` đúng là màn hình xe đang gắn:** chắc chắn đã ngắt. Kết thúc phiên và giải phóng ngay.
+- **Các trường hợp khác:** kiểm tra 3 lần, mỗi lần cách 1 giây. Kết luận đã ngắt nếu màn hình đang gắn biến khỏi danh sách, hoặc không còn màn hình xe nào.
+- **Vẫn chưa kết luận được:** chỉ thu nhỏ (đóng app trên xe, giữ cửa sổ), rồi theo dõi thêm mỗi 5 giây trong 60 giây.
+
+Thay đổi khác:
+- Bỏ tín hiệu `windowScene` bằng nil, theo Bơ.
+- Tách hai việc: thu nhỏ (`carPlayUncertainWithReason:`) và teardown (`carPlayDisconnectedWithReason:`). Gọi teardown lặp lại không gây lỗi. Sự kiện mới huỷ các kiểm tra cũ.
+- Giữ màn hình xe bằng tham chiếu mạnh để so sánh được với `note.object`.
+- Khi cắm lại, chỉ hiện bong bóng thu gọn, **không tự mở lại chia đôi**.
+- Log ghi object của thông báo, danh sách màn hình và kết quả từng lần kiểm tra.
+
+### SC-038 bước 1: dò khô
+Khi chạm vào bong bóng đang khoá vì thiếu API host, ghi **một lần** cho mỗi cửa sổ khối `SC-038 DO KHO`.
+
+Cách làm:
+- Gọi `sceneIdentityForApplication:createPrimaryIfRequired:NO sceneSessionRole:UIWindowSceneSessionRoleApplication`, chỉ khi chữ ký đúng `@@:@B@`.
+- Gọi cho: app đang mở trên iPhone, tối đa 2 app đang chạy khác, và 1 app chưa chạy.
+- Đối chiếu 4 trường: identifier của scene, bundle của handle, bundle của client, pid. Ghi kèm `definition` của scene.
+
+Giới hạn:
+- **Kết quả chỉ để tham khảo**, không dùng để mở khoá.
+- Theo Bơ: tham số NO không tự chứng minh là không có tác dụng phụ, và app chưa chạy vẫn có thể còn định danh cũ.
+
+Công tắc `diagDryRun`, mặc định BẬT.
+
+### Kết quả thử trên xe
+Chưa có.
+
+## Tài liệu (Claude, 2026-12-13): thêm vai trò Codex vào AGENTS.md
+Bơ đề xuất, chủ dự án duyệt. Chỉ sửa tài liệu, không đổi code, version giữ nguyên 0.2.5-7.
+- Thêm Codex vào bảng vai trò (mục 2) và mục **2b**:
+  - Codex chỉ đọc, chỉ rà soát.
+  - Mỗi phát hiện ghi kèm file:dòng và phân loại.
+  - Không sửa, push, merge, phát hành, không SSH.
+- Quy trình phối hợp mới: Claude viết code → Codex rà soát → Bơ tổng hợp → chủ dự án duyệt → thử khi xe đỗ.
+- Ghi chú về thiết bị: iPhone thử nghiệm chỉ dùng sim data, **không gọi điện thường được**. Thử SC-016 (cuộc gọi) bằng FaceTime âm thanh hoặc cuộc gọi qua app. Khi gửi log phải ghi rõ cuộc gọi đến từ app nào.
+
+## Tài liệu (Claude, 2026-12-13): phân công chính thức
+Chủ dự án quyết định. Chỉ sửa tài liệu, không đổi code.
+- **Anh Đạt (Project Owner):** quyết định cuối cùng, phê duyệt, kiểm thử.
+- **Claude (Lead Developer):** thiết kế, lập trình, build, sửa lỗi, tài liệu.
+- **Codex (Independent Code Reviewer):** kiểm tra chuyên sâu mã nguồn, chỉ đọc.
+- **Bơ (Technical Reviewer):** phản biện kiến trúc, đối chiếu kết quả của Claude và Codex, quản lý mã SC, đánh giá điều kiện nghiệm thu.
+
+Quy trình 5 bước được ghi ở AGENTS.md mục 2: Claude → Codex → Bơ → anh Đạt → thử khi xe đỗ.
+- Bổ sung (chủ dự án duyệt): Claude giải trình theo từng mã SC trước khi Bơ trình anh; mọi điểm bất đồng giữa Codex, Bơ và Claude phải liệt kê riêng trong báo cáo, anh là người quyết định.
+
+## 0.2.5-7.1 (Claude, 2026-12-13): sửa theo rà soát Codex số 01
+Căn cứ: báo cáo Codex 01 (commit `286f7b2`), phản hồi Claude bản 2, Bơ chấp thuận có điều kiện, chủ dự án duyệt.
+
+Giới hạn của bản này:
+- **Bong bóng vẫn khoá.** Không đổi SC-036, SC-037, bố cục, màu, cơ chế cuộc gọi, safeMode.
+- 0.2.5-7 **không thử trên xe**. Nguồn Sileo đã rút về 0.2.5-6 (PR #4 của `splitcar-repo`).
+- Chỉ cập nhật nguồn Sileo sau khi Codex rà soát lần 2, Bơ đánh giá và chủ dự án duyệt.
+
+### SC-039 (rút cáp)
+
+**SC-039.1 (P1)**
+- Đường xử lý ngắt **không bao giờ tạo cửa sổ**. Đã bỏ hai lệnh gọi `carPlayConnectedToScreen:` trong `SCEvaluateDisconnect`.
+- Thêm tập yếu chứa các màn hình đã xác nhận ngắt. `SCCarPlayScreen()` bỏ qua các màn hình trong tập này. Một màn hình chỉ được gỡ khỏi tập khi có `UIScreenDidConnectNotification` với `note.object` đúng là nó. *(Đính chính ở 0.2.5-7.2: câu này tuyệt đối quá; nhánh thay cửa sổ của 0.2.5-7.1 cũng gỡ đánh dấu. Đã sửa ở 0.2.5-7.2.)*
+- Đường kết nối ưu tiên dùng `note.object` nếu đó là màn hình xe.
+- Không tự mở chia đôi khi cắm lại.
+
+**SC-039.2 (P2)**
+- Nếu `note.object` là UIScreen nhưng không phải màn hình xe, chỉ ghi log. Không thu nhỏ, không huỷ các kiểm tra đang chờ.
+- Nếu là một màn hình xe khác, đánh dấu màn hình đó đã ngắt rồi kiểm tra 3 lần.
+
+**SC-039.3 (P2)**
+- Mỗi cửa sổ có số thứ tự `#n`, ghi log khi tạo, khi teardown và khi `dealloc`.
+- Log `dealloc` chỉ chứng minh `SCSplitWindow` đã được giải phóng, không chứng minh toàn bộ tài nguyên UIKit đã giải phóng.
+
+**SC-039.4 (P1)**
+- Teardown tách thành các bước độc lập: picker, slot, CallKit, ẩn cửa sổ. Mỗi bước có `@try` riêng và ghi log riêng khi lỗi.
+- Log phân biệt rõ hai mốc: `BAT DAU teardown` và `teardown HOAN TAT` / `CHUA HOAN TAT`.
+- **Chỉ gọi `SCSessionEnded` khi mọi bước đã xong.** Nếu có bước lỗi, cờ phiên được giữ lại, để lần khởi động sau tính là phiên bất thường đúng theo SC-026 (yêu cầu của Bơ). `minimize` áp dụng cùng nguyên tắc.
+
+### SC-038 (dò khô)
+
+**SC-038.1 (P1)**
+- Mọi lệnh gọi phụ trợ đều kiểm tra encoding trên lớp thật trước khi gọi:
+  - `@@:` cho các accessor;
+  - `@@:@` cho `existingSceneHandleForSceneIdentity:`;
+  - `B@:` cho `isRunning`;
+  - `i@:` cho `pid`.
+- Nếu không khớp thì **không gọi**, ghi `KHONG RO, khong goi: <selector> (chu ky ...)`.
+- Kiểm tra riêng `mainDisplaySceneManager`, `sharedInstance`, `allApplications` và ứng viên. Một cái lệch thì dừng hẳn.
+- Kiểm tra encoding không phải là xác minh đầy đủ ABI hay ngữ nghĩa.
+
+**SC-038.2 (P2)**
+- Vòng lặp dừng ngay khi đã đủ mẫu.
+- Đo thời gian toàn khối và ghi bằng ms. Mốc 100 ms chỉ dùng để cảnh báo, không phải tiêu chuẩn nghiệm thu.
+
+**SC-038.3 (P2)**
+- Bỏ mô tả tự do của identity và definition. Khi có ngoại lệ chỉ ghi tên ngoại lệ.
+- NSLog và file log nhận cùng một nội dung.
+
+**SC-038.4 (P3)**
+- Nhóm "đang chạy khác" được đếm riêng, tối đa 2.
+- Ghi rõ khi không xác định được app phía trước.
+
+### Theo dõi, chưa sửa
+- **SC-018/024:** vòng tham chiếu của transaction. Đoạn code này không chạy được khi bong bóng còn khoá.
+
+### Kết quả thử trên xe
+Chưa có.
+
+## 0.2.5-7.2 (Claude, 2026-12-13): sửa theo rà soát Codex số 02
+Căn cứ: Codex 02 (commit `f27738f`), phản hồi Claude bản 2, Bơ chấp thuận phạm vi, chủ dự án duyệt. **Bong bóng vẫn khoá.** Không đổi SC-037, phần host, bố cục, màu, cơ chế cuộc gọi, crash guard, safeMode. Nguồn Sileo vẫn ở 0.2.5-6.
+
+### Logic dùng chung và mô hình kiểm thử
+- Logic quyết định kết nối/ngắt và tổng hợp kết quả teardown được tách sang `src/SCConnLogic.c/.h` (C thuần).
+- Tweak (`SpringBoard.xm`, `SCSplitWindow.mm`) và mô hình kiểm thử `tests/conn_model.c` **gọi chung** logic này. Lớp Objective-C chỉ còn là "thế giới" UIKit: quan sát danh sách màn hình, hẹn giờ, thực hiện hành động.
+- `tests/conn_model.c` có 21 kịch bản kết nối/ngắt (K01–K21) và 6 kịch bản tổng hợp teardown (T01–T06), tổng 50 phép kiểm.
+- CI chạy các test này **trước khi build**; test thất bại thì CI dừng.
+- Kết quả mô hình không thay thế nghiệm thu trên thiết bị.
+
+### A. Hai bộ đếm riêng
+- `connectGen` và `disconnectGen` tách riêng. Thông báo ngắt không bao giờ huỷ lịch kết nối. Thông báo kết nối huỷ các kiểm tra ngắt đang chờ.
+- Lịch kết nối kiểm tra lại màn hình khi chạy: phải còn trong danh sách, là xe "CÓ", và chưa đánh dấu ngắt.
+- Một màn hình xe **khác** báo ngắt, trong khi màn hình đang gắn vẫn hợp lệ: chỉ đánh dấu ngắt, không kiểm tra, không thu nhỏ.
+
+### B. Teardown và kết thúc phiên
+- `-[SCAppSlot tearDown]` trả về trạng thái của các bước thiết yếu: tắt Live, đưa về nền ("đã gửi yêu cầu"), gỡ view (có kiểm tra lại sau khi gỡ).
+- Hai slot được dọn độc lập.
+- `minimize` và teardown ghi trạng thái từng bước. Mỗi bước nhận một trong năm trạng thái: đã kiểm tra / đã gửi yêu cầu / bỏ qua / NÉM NGOẠI LỆ / CHƯA ĐẠT.
+- Chỉ gọi `SCSessionEnded` khi không bước thiết yếu nào ném ngoại lệ hoặc chưa đạt (SC-026).
+- Nếu bước thu khung hoặc ẩn `rootView` không đạt, **ẩn hẳn cửa sổ** để trả màn hình cho CarPlay.
+- Callback cuộc gọi bọc `minimize` trong `@try`.
+
+### C. Ba trạng thái, khôi phục trước
+- `SCCarScreenTri` trả về CÓ / KHÔNG / KHÔNG RÕ. Trả KHÔNG RÕ khi API cửa sổ không qua tự kiểm tra, khi thiếu selector, hoặc khi có ngoại lệ. KHÔNG RÕ đi vào nhánh kiểm tra, không bị bỏ qua.
+- So con trỏ trước mọi truy vấn khác. Chẩn đoán màn hình được ghi **sau** hành động, trong `@try` riêng, và không đọc `bounds`.
+- Tập màn hình đã ngắt dùng tham chiếu yếu so theo con trỏ, không gửi message tới đối tượng.
+
+### D. Đo thời gian
+- Đo tại nơi gọi, bằng `CLOCK_MONOTONIC`.
+- Phạm vi đo: phần đồng bộ trên main thread, gồm dò, ghép khối, lọc, NSLog và **gửi** tác vụ ghi file.
+- **Không** gồm phần ghi file bất đồng bộ.
+- Mốc 100 ms chỉ dùng để cảnh báo.
+
+### E. Dữ liệu log
+- Chỉ ghi giá trị là `NSString` dài ≤ 120 ký tự; giá trị khác ghi thành `<khong phai chuoi>` hoặc `<qua dai>`.
+- Bỏ pid thô, chỉ ghi "có pid" và kết quả so sánh.
+- Bộ lọc `<id>` được tách sang `src/SCRedact.mm` và dùng cho **cả NSLog lẫn file log**. Hai mẫu lọc và cách thay giữ nguyên. Đây là thay đổi nhỏ liên quan SC-036 nên có thêm `tests/redact_test.m` để kiểm hồi quy trên CI.
+- Đổi tiêu đề khối dò thành "khong yeu cau tao scene (y dinh, chua do)".
+
+### Mục 4.1 của Codex 02
+- Tách hai trường hợp "thay cửa sổ" và "ngắt vật lý". Teardown nhận thêm tham số `markDead`.
+- Khi thay cửa sổ, chỉ đánh dấu màn hình cũ là đã ngắt nếu nó là một object khác màn hình mới. Nhánh này không còn gỡ đánh dấu.
+
+### Theo dõi, chưa sửa
+- SC-018/024: vòng tham chiếu của transaction.
+- SC-016 và SC-030: chưa nghiệm thu.
+
+### Kết quả thử trên xe
+Chưa có.
+
+## 0.2.5-7.3 (Claude, 2026-12-13): sửa theo rà soát Codex số 03
+Căn cứ: Codex 03 (commit `379b0b5`), phản hồi Claude, Bơ chấp thuận phạm vi, chủ dự án duyệt.
+
+Phạm vi:
+- **Đóng băng chức năng.** Bong bóng vẫn khoá.
+- Không đổi SC-037, phần host, API riêng, bố cục, màu.
+- Crash guard và safeMode chỉ thêm phần giữ bằng chứng (SC-026).
+- Nguồn Sileo vẫn ở 0.2.5-6.
+
+### 3.1 (P1) Không công bố cửa sổ chưa xác minh thu gọn
+- `collapse` trả về YES chỉ khi bước ẩn `rootView` **và** bước thu khung 56×56 đều đã được kiểm tra.
+- `init` chỉ hiện cửa sổ và ghi "san sang" khi `collapse` trả YES. Nếu không, cửa sổ không được công bố: `gShared` không trỏ tới nó và nó được giải phóng ngay.
+- Lệnh ẩn dùng `hideVerified`: kiểm tra lại `window.hidden` và ghi đúng kết quả `DA AN` hoặc `KHONG AN DUOC`.
+- Khi thu gọn hoặc ẩn **không xác minh được**, đặt `gOverlayUnsafe`. Từ đó không tạo thêm lớp phủ nào trên xe cho tới lần respring sau (yêu cầu của Bơ).
+- Cửa sổ đang gắn mà bị ẩn thì lịch kết nối sẽ dựng lại cửa sổ (`markDead = NO`). Việc dựng lại vẫn bị chặn nếu đã có `gOverlayUnsafe`.
+
+### 3.2 (P1) Lịch cũ không tác động phiên mới
+- Chuỗi kiểm tra ngắt được gắn với **phiên cửa sổ `#n`** tại thời điểm bắt đầu. Mỗi lượt kiểm tra, nếu phiên đã khác thì dừng. Cách này vẫn đúng khi iOS dùng lại cùng object UIScreen.
+- Khi thay cửa sổ, tăng `disconnectGen`.
+
+### 3.3 (P1) Không dựng cửa sổ từ yêu cầu kết nối đã bị vô hiệu
+- Thông báo ngắt có `note.object` là UIScreen thì **luôn** đánh dấu object đó đã ngắt, bất kể phân loại. Thông báo ngắt cho đúng object đó chính là bằng chứng.
+- Bộ điều khiển nhớ màn hình của yêu cầu kết nối đang chờ (chỉ để so con trỏ). Khi có thông báo ngắt đúng màn hình đó, yêu cầu bị huỷ.
+
+### 3.4 (P1) KHÔNG RÕ không bị coi là không hợp lệ; màn hình ngoài xe tách khỏi các thế hệ
+- **Màn hình xe khác báo ngắt trong khi màn hình đang gắn tạm KHÔNG RÕ:** không teardown. Kiểm tra lại phân loại tối đa 3 lần, mỗi lần cách 1 giây:
+  - Có → giữ nguyên;
+  - Không, hoặc màn hình không còn trong danh sách → teardown;
+  - vẫn KHÔNG RÕ sau 3 lần → thu nhỏ.
+- **Lịch kết nối:** nếu màn hình đang gắn tạm KHÔNG RÕ thì giữ nguyên, không teardown.
+- **`Connect(obj)` với obj chắc chắn không phải xe:** chỉ ghi log. Không đụng tới các thế hệ, không thay yêu cầu đang chờ.
+
+### 3.5 (P1) Không làm mất bằng chứng lỗi dọn dẹp
+- Truy vấn `sceneHandle` trong teardown có `@try` riêng. Lỗi ở đây được tính là ném ngoại lệ ở bước thiết yếu, không bị coi là "không có scene".
+- Slot lưu kết quả của lần teardown đầu tiên. Gọi lại thì trả đúng kết quả đó.
+- Mọi đường teardown slot (đổi app, khởi động lỗi, app chết, thu nhỏ, ngắt) đều ghi nhận kết quả. Gặp lỗi thiết yếu thì đặt `gUnresolvedEssential`, giữ nguyên tới lần respring sau.
+- `SCMayEndSession` nhận thêm tham số này: phiên mới **không** xoá bằng chứng của phiên trước (yêu cầu của Bơ).
+
+### 3.6 (P2) Bộ lọc chưa sẵn sàng
+- `SCRedactString` trả về câu cố định `(da bo dong log: bo loc dinh danh khong san sang)` thay vì chuỗi gốc, áp dụng cho cả hai kênh log.
+- Có test hồi quy riêng cho trường hợp này, dùng cờ `-DSC_TEST` để giả lập bộ lọc không sẵn sàng.
+
+### Mô hình kiểm thử
+- Thêm `phys[]`: trạng thái cắm thật do kịch bản quy định, **độc lập** với dấu "đã ngắt" mà mã tự đặt. Bất biến 1 tính theo `phys`.
+- Ghi lại phiên bị thu nhỏ hoặc teardown.
+- K21 kiểm thêm: không thu nhỏ phiên B và không còn lịch nào của A.
+- Thêm K22, K23, K23b, K24, K25, K27, K28, K29 và T07.
+- Kết quả: 70/70 phép kiểm đạt.
+- **Kiểm tra độ nhạy:** cài lỗi vào bản sao, kết quả như sau.
+
+| Lỗi cài vào | Bị bắt bởi |
+|---|---|
+| Chung bộ đếm | K21, K28 |
+| Coi KHÔNG RÕ là Không | K17 |
+| Bỏ điều kiện thiết yếu | T02, T04 |
+| Bỏ bỏ qua `Connect` của màn hình không phải xe | K24, K25 |
+| Teardown khi KHÔNG RÕ ở lịch kết nối | K27 |
+| Teardown khi màn hình đang gắn KHÔNG RÕ | K23 |
+| Bỏ qua lỗi thiết yếu từ trước | T07 |
+| Chỉ đánh dấu ngắt khi phân loại là xe | K29 |
+| Bỏ kiểm tra phiên **và** bỏ tăng `disconnectGen` khi thay cửa sổ | K21, K28 |
+| Bỏ đánh dấu ngắt **và** bỏ huỷ yêu cầu đang chờ | K10, K22, K29 |
+
+- Ghi chú về hai cặp cuối: mỗi cặp là **hai lớp bảo vệ dư thừa** cho cùng một lỗi. Gỡ riêng một lớp thì test vẫn đạt, chỉ gỡ cả hai mới bị bắt.
+
+### Theo dõi, chưa sửa
+- SC-018/024.
+- SC-016 và SC-030: chưa nghiệm thu.
+
+### Kết quả thử trên xe
+Chưa có.
+
+## 0.2.5-7.4 (Claude, 2026-12-13): fail-closed theo rà soát Codex số 04
+Căn cứ: Codex 04 (commit `22f9157`), phản hồi Claude, Bơ chấp thuận phạm vi kèm điều kiện, chủ dự án duyệt.
+
+**Phạm vi:** đóng băng chức năng, bong bóng vẫn khoá. Nguồn Sileo vẫn ở 0.2.5-6.
+
+**Chính sách (Bơ):** khi trạng thái kết nối chưa xác định, ưu tiên CarPlay gốc. Chấp nhận bong bóng hiện chậm hoặc không hiện.
+- Không bị nghi ngờ không có nghĩa là đã xác minh kết nối.
+- Màn hình có trong danh sách và được phân loại là xe vẫn **không** đủ làm bằng chứng.
+
+### SC-039, mục 2.1 (P1) và 2.2 (P2)
+- Thêm tập **màn hình bị nghi ngờ**. Tham chiếu yếu, so sánh theo con trỏ.
+- Khi nhận **thông báo ngắt mơ hồ** (không có object, hoặc object KHÔNG RÕ):
+  - huỷ yêu cầu kết nối đang chờ, kể cả yêu cầu của lần khởi động;
+  - nghi ngờ mọi màn hình xe hoặc KHÔNG RÕ đang có trong danh sách.
+
+  Thông báo mơ hồ **không** làm thay đổi cách kiểm tra cửa sổ đang gắn.
+- **Chỉ tạo cửa sổ trong hai trường hợp:**
+  - trên **chính màn hình của thông báo kết nối**. Màn hình này được xác minh lại khi lịch chạy: phải còn trong danh sách, là xe "CÓ", chưa đánh dấu ngắt, không bị nghi ngờ;
+  - bằng cách quét danh sách, **chỉ ở lần khởi động** và khi chưa có thông báo ngắt mơ hồ nào.
+- **Bỏ quét dự phòng** cho các thông báo kết nối khác. Thông báo kết nối không có object thì không tạo cửa sổ.
+- Nhận thông báo kết nối đúng object thì gỡ cả dấu "nghi ngờ" lẫn dấu "đã ngắt".
+- Thông báo ngắt **rõ ràng** của một màn hình khác (có object, khác màn hình đang chờ) **không** huỷ yêu cầu kết nối hợp lệ.
+- Ở lịch kết nối: nếu không có ứng viên mà cửa sổ đang gắn vẫn dùng được (hợp lệ và không bị nghi ngờ), thì giữ cửa sổ đó.
+
+### SC-039.4 (P1): hiện cửa sổ có kiểm tra
+- Tách khởi tạo thành hai pha:
+  - `initWithScreen:` dựng và thu gọn, **không hiện**;
+  - `publish` hiện cửa sổ, sau đó **kiểm tra lại**: đang hiện, `rootView` đã ẩn, khung đúng 56×56 ở vị trí bong bóng.
+- Không đạt, hoặc có ngoại lệ ở bất kỳ pha nào: ẩn cửa sổ có kiểm tra, đặt `gOverlayUnsafe`, không công bố.
+- `gBuilding` giữ cửa sổ đang dựng, để khối `catch` vẫn gọi được `releaseUnpublished`. Biến này luôn được xoá trong `@finally`.
+- Dòng log `san sang` chỉ được ghi khi kiểm tra sau khi hiện đã đạt.
+
+### Đính chính (P3)
+Mục 5.3 của bàn giao 0.2.5-7.3 sai một nửa. Đúng là:
+- `gOverlayUnsafe` **chặn tạo cửa sổ mới** cho tới lần respring sau.
+- `gUnresolvedEssential` **chỉ giữ bằng chứng SC-026** (không xoá cờ phiên). Cờ này **không** chặn bong bóng.
+
+### Mô hình kiểm thử: 85/85 đạt
+- Thêm C1–C7 gồm 6 ca của Codex 04 và 1 ca hồi phục, cùng K08b.
+- Sửa tiêu chí K08, K15 và K21 theo chính sách fail-closed: không bắt buộc có bong bóng khi bằng chứng mâu thuẫn.
+- Dựng lại K28 để vẫn kiểm được tình huống "lịch cũ không tác động phiên mới".
+- Bất biến 1 (tính theo `phys`) đạt ở mọi ca.
+
+**Kiểm tra độ nhạy:**
+
+| Nhóm | Thay đổi thử | Kết quả |
+|---|---|---|
+| Mới | Bỏ đánh dấu nghi ngờ | Bị bắt: C3 |
+| Mới | Bỏ huỷ yêu cầu khi ngắt mơ hồ | Bị bắt: K21 |
+| Mới | Bỏ cả hai thay đổi trên | Bị bắt: C1, C2, C3, K08, K21 |
+| Mới | Quét danh sách ở mọi lần kết nối | Bị bắt: C3, C5, K15 |
+| Mới | Ứng viên bỏ qua dấu nghi ngờ | Bị bắt: C3 |
+| Mới | Giữ cửa sổ trên màn hình bị nghi ngờ | Bị bắt: C3 |
+| Cũ | Chung bộ đếm | Bị bắt: K28 |
+| Cũ | Coi KHÔNG RÕ là Không | Bị bắt: K17 |
+| Cũ | Bỏ điều kiện thiết yếu | Bị bắt: T02, T04 |
+| Cũ | Không bỏ qua `Connect` của màn hình không phải xe | Bị bắt: K24, K25 |
+| Cũ | Teardown khi KHÔNG RÕ | Bị bắt: K23, K23b, K28 |
+| Cũ | Bỏ lỗi từ trước | Bị bắt: T07 |
+| Cũ | Bỏ cả kiểm tra phiên lẫn tăng thế hệ | Bị bắt: K28 |
+
+Hai lớp bảo vệ **không** bị test nào phát hiện khi gỡ bỏ:
+- **Quét danh sách bỏ qua dấu nghi ngờ:** lúc này quét chỉ còn chạy ở lần khởi động, nên lớp này không bao giờ được dùng tới.
+- **Chỉ đánh dấu ngắt khi phân loại là xe:** đã có tập nghi ngờ và việc bỏ quét dự phòng che phủ.
+
+Cả hai được giữ lại làm bảo vệ phòng hờ.
+
+### Theo dõi
+- SC-018/024: tiếp tục theo dõi.
+- SC-016, SC-030: chưa nghiệm thu.
+
+### Kết quả thử trên xe
+Chưa có.
+
+### 0.2.5-7.4: phát hành để thử T1 (14/12/2026)
+- Codex 05 chấp nhận có điều kiện. Bơ đồng ý trình chủ dự án duyệt T1/T4. Chủ dự án duyệt.
+- File cài lấy từ artifact CI run 49135734620 (chủ dự án tải về và gửi lại).
+- Claude đã đối chiếu SHA-256 `0dbc8537068087311ddedff9bf83bfb68b43c4d8dacfb7ae9c4dadd6f6dde183`: khớp với log CI.
+- Nguồn Sileo `splitcar-repo` được cập nhật qua PR #5 (thay bản 0.2.5-6).
+- Thứ tự thử: T1 trước; T4 chỉ làm khi Bơ đánh giá T1 đạt. Chưa thử T3a và T5.
+- **Kết quả T1 (14/12/2026, xe đỗ): ĐẠT.**
+  - Log `splitcar-20261214-074742-12127.log`:
+    - Lần khởi động không có xe: không tạo cửa sổ.
+    - Thông báo kết nối có object: tạo cửa sổ #1 trên đúng màn hình 640×240.
+    - Dòng `san sang ... da kiem tra SAU KHI HIEN` xuất hiện.
+    - 24 lần bấm đều bị từ chối, chia đôi vẫn khoá.
+    - Không có lỗi lớp phủ hay teardown. Chỉ một PID, không crash.
+  - 4 ảnh trên xe: CarPlay gốc thao tác bình thường; bong bóng nhỏ, kéo đi được, màu trắng.
+  - Dò khô SC-038 không thu được mẫu: không xác định được app phía trước, và `-[SBApplication isRunning]` không có trên iOS 16.7.10. Phần kiểm tra chữ ký đã chặn lời gọi này. Chưa sửa.
+  - Chờ Bơ duyệt T4.
+- **Kết quả T4 (14/12/2026, xe đỗ): KHÔNG ĐẠT về chức năng, ĐẠT về an toàn.** Chi tiết trong báo cáo `ket-qua-T4-v0.2.5-7.4` của Claude. Nguồn dữ liệu: log PID 12127 và video IMG_1750. Các nhận định dưới đây là **phân tích của Claude, chưa được Codex hay Bơ xác minh độc lập**.
+  - Bong bóng chỉ hiện ở lần cắm đầu tiên.
+  - Cửa sổ #3 báo `khung 56 CHUA DAT`, xảy ra ngay sau khi người dùng kéo bong bóng. Cờ `gOverlayUnsafe` được bật và chặn bong bóng tới lần respring sau. Nghi do `bubbleOrigin` mang số lẻ, trong khi bước kiểm tra so frame tuyệt đối. Log chưa ghi frame mục tiêu và frame thực tế.
+  - CarPlay gốc hoạt động bình thường trong suốt bài thử. Không crash.
+  - **Phát hiện:** khi còn cửa sổ SplitCar trên màn hình xe, rút cáp **không** sinh thông báo ngắt. Thông báo chỉ đến sau khi cửa sổ bị gỡ. Khi không có cửa sổ, thông báo ngắt đến ngay. Cả 13 thông báo ngắt đều có object. Mỗi lần cắm lại, iOS tạo một UIScreen mới.
+  - Chờ Bơ chốt phạm vi sửa.
+
+## Tài liệu (Claude, 14/12/2026): áp dụng Quy chế phân công 2.0
+Quy chế 2.0 được chủ dự án phê duyệt và có hiệu lực từ 14/12/2026.
+
+**Phạm vi:**
+- **Chỉ sửa tài liệu.** Không sửa mã nguồn tweak, workflow CI, phiên bản gói hay repo Sileo.
+- Nhánh `claude/quy-che-2.0`, tách từ `4c8b96c`.
+- Bản dự thảo `15b1a5e` đã qua rà soát vòng 1 (Codex). Bản này xử lý các yêu cầu trong kết luận vòng 1 của Bơ.
+- Mã SC, CI, kiểm tra độ nhạy, thử thiết bị: **không áp dụng**, vì nhiệm vụ chỉ sửa tài liệu.
+
+**`AGENTS.md`**
+- Thứ tự thẩm quyền:
+  1. Quyết định hợp lệ, xác minh được của anh Đạt.
+  2. AGENTS.md.
+  3. Báo cáo của AI khác.
+
+  Không nội dung nào thay thế được giới hạn an toàn hay quyền truy cập thực tế.
+- Bơ là Technical Coordinator. Developer và Reviewer luân phiên theo từng nhiệm vụ. Bảng phân công hiện hành có ghi quyền ghi đã cấp.
+- Quyền hạn:
+  - Claude và Codex mặc định chỉ đọc.
+  - Tiền tố nhánh không tự cấp quyền.
+  - Chưa xác minh được quyền thực tế thì không ghi từ xa.
+  - Reviewer không push.
+  - Quyền chuẩn bị PR phân phối được cấp riêng cho từng lần.
+- Kiểm thử độc lập: tách việc **bổ sung ca kiểm chứng** khỏi việc **thay đổi tiêu chí**. Thay đổi tiêu chí phải lưu đủ: tiêu chí cũ, tiêu chí mới, lý do, ảnh hưởng, ý kiến của Bơ, quyết định của anh Đạt.
+- Tối đa hai vòng phản biện **tự động**. Sau vòng 2 dừng lặp. Không tự mở vòng 3, không tự hạ mức lỗi, không tự nghiệm thu.
+- Commit cơ sở mặc định là commit đã merge. Trường hợp ngoại lệ phải được duyệt ở cổng 1.
+- Cổng 2 gắn với SHA nguồn, CI run, artifact và SHA-256. Phải xác minh chính file .deb.
+- **Không AI nào tự merge, kể cả khi được duyệt bằng lời.** Có ghi đính chính rằng Claude từng tự merge PR vào `splitcar-repo` ở các bản 0.2.5-5 đến 0.2.5-7.4.
+- Bốn quyết định được tách riêng: merge, nghiệm thu, Sileo, phát hành.
+- Hồ sơ nhiệm vụ không sửa trong commit đang rà soát. YAML không dùng để cấp quyền.
+- Thử đổi vai theo chiều ngược lại chỉ là **khuyến nghị**.
+- Mục 10b của dự thảo cũ được tách thành đề xuất `docs/de-xuat/DX-001-quy-tac-ky-thuat-0.2.5-7.md`, **chưa phải quy định bắt buộc**.
+- Các phần giữ nguyên: dự án, quy tắc viết code, những việc không làm, SC-015, thử trên máy thật, chính sách fail-closed và các cơ chế an toàn.
+
+**`docs/HO-SO-NHIEM-VU.md`**
+- YAML có thêm các trường: `yaml_phien_ban`, `loai`, `sha_ban_giao_hien_tai`, lịch sử rà soát theo SHA kèm hiệu lực, kết luận của Bơ, lịch sử thay đổi tiêu chí, lịch sử phê duyệt, quyết định merge / Sileo / phát hành, và `khong_ap_dung`.
+- Tách thành ba phần: `cong_viec`, `ky_thuat`, `chu_du_an`.
+
+**`docs/de-xuat/DX-001-...`**: file mới.
+
+**Hoàn thiện cuối, sau hai vòng phản biện tự động** (Codex vòng 2 tại `0d79796`, Bơ tổng hợp, chủ dự án duyệt phạm vi):
+- `AGENTS.md`:
+  - Ghi lại đầy đủ quy định **Codex và Bơ không được truy cập `splitcar-repo`**.
+  - Cổng 2 phải căn cứ vào kết luận rà soát còn hiệu lực và bản tổng hợp của Bơ.
+  - Quy trình phân phối:
+    - anh Đạt tự thực hiện, hoặc cấp riêng cho Claude từng lần;
+    - nếu Claude đang làm Reviewer thì anh Đạt tự thực hiện;
+    - phải xác minh việc push hoặc tạo PR không tự kích hoạt phân phối.
+  - Không AI nào tự merge, phát hành hay cập nhật Sileo.
+  - Việc tích hợp claude/v0.2.5 vào claude/quy-che-2.0 được ghi nhận riêng cho nhiệm vụ này, không cấp quyền merge cho nhiệm vụ khác.
+  - Quyền của nhiệm vụ đã kết thúc không tự chuyển sang nhiệm vụ mới.
+  - Thống nhất cụm từ "tối đa hai vòng phản biện tự động".
+- `docs/HO-SO-NHIEM-VU.md`:
+  - Lịch sử rà soát khởi tạo rỗng.
+  - Mỗi kết luận gắn với SHA đầy đủ, người rà, lượt rà và báo cáo.
+  - Thêm các trường: mức độ nghiêm trọng, nguồn bằng chứng (trực tiếp hay tiếp nhận), cách kiểm chứng, đề xuất sửa.
+  - Mỗi quyết định của chủ dự án tham chiếu đúng đối tượng được duyệt và không kế thừa sang phiên bản khác.
+- Tích hợp: merge `claude/v0.2.5` (`6503147`) vào `claude/quy-che-2.0` bằng merge commit. Không rebase, không force-push. Cơ sở chung là `4c8b96c`.
+- `DX-001` giữ nguyên.
+
+**Không cấp quyền ghi mới.** T4 giữ nguyên phân công.

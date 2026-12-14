@@ -4,26 +4,91 @@ on:
   push:
   workflow_dispatch:
 
+# SC-007: co dinh phien ban cong cu de build lap lai duoc
+env:
+  THEOS_COMMIT: 8167f59de02fd32cf45b16bfcb1330dfa5c9974c
+  SDKS_COMMIT: 0222fd5413cf4b9af096f37b4621afa2688572f7
+  SDK_NAME: iPhoneOS16.5.sdk
+  XCODE_APP: /Applications/Xcode_16.4.app
+
+# SC-014: hai job doc lap (goi chinh loi khong chan Probe), moi goi mot artifact rieng
 jobs:
   build:
-    runs-on: macos-14
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - package: splitcar
+            dir: .
+          - package: probe
+            dir: probe
+    name: build-${{ matrix.package }}
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
 
-      - name: Cai Theos
+      - name: Kiem tra thu muc goi
+        id: check
         run: |
-          brew install ldid make xz
-          git clone --recursive --depth 1 https://github.com/theos/theos.git "$HOME/theos"
-          git clone --depth 1 https://github.com/theos/sdks.git /tmp/sdks
+          if [ -f "${{ matrix.dir }}/control" ]; then echo "ok=1" >> "$GITHUB_OUTPUT"; else echo "Nhanh nay khong co goi ${{ matrix.package }}"; echo "ok=0" >> "$GITHUB_OUTPUT"; fi
+
+      - name: Chon Xcode
+        if: steps.check.outputs.ok == '1'
+        run: |
+          if [ -d "$XCODE_APP" ]; then sudo xcode-select -s "$XCODE_APP"; else echo "Khong co $XCODE_APP, dung Xcode mac dinh"; fi
+          xcodebuild -version
+          echo "Commit dang build: $GITHUB_SHA"
+
+      # 0.2.5-7.2: kiem thu chay TRUOC khi build; that bai -> dung CI (yeu cau cua Bo)
+      - name: Kiem thu mo hinh SC-039 (C thuan, dung chung src/SCConnLogic.c)
+        if: steps.check.outputs.ok == '1' && matrix.package == 'splitcar'
+        run: |
+          cc -std=c11 -Wall -Wextra -Werror -o /tmp/conn_model tests/conn_model.c src/SCConnLogic.c
+          /tmp/conn_model
+
+      - name: Kiem thu hoi quy bo loc log (SC-036, src/SCRedact.mm)
+        if: steps.check.outputs.ok == '1' && matrix.package == 'splitcar'
+        run: |
+          clang++ -DSC_TEST -fobjc-arc -x objective-c++ -framework Foundation -o /tmp/redact_test tests/redact_test.m src/SCRedact.mm
+          /tmp/redact_test
+
+      - name: Cai Theos (phien ban co dinh)
+        if: steps.check.outputs.ok == '1'
+        run: |
+          brew install ldid make xz dpkg
+          git clone --recursive https://github.com/theos/theos.git "$HOME/theos"
+          git -C "$HOME/theos" checkout "$THEOS_COMMIT"
+          git -C "$HOME/theos" submodule update --init --recursive
+          git clone https://github.com/theos/sdks.git /tmp/sdks
+          git -C /tmp/sdks checkout "$SDKS_COMMIT"
           mkdir -p "$HOME/theos/sdks"
-          cp -R /tmp/sdks/iPhoneOS16.5.sdk "$HOME/theos/sdks/"
+          cp -R "/tmp/sdks/$SDK_NAME" "$HOME/theos/sdks/"
 
       - name: Build .deb (rootless)
+        if: steps.check.outputs.ok == '1'
+        working-directory: ${{ matrix.dir }}
         run: |
           export THEOS="$HOME/theos"
           gmake package FINALPACKAGE=1
 
+      - name: Thong tin goi + SHA-256
+        if: steps.check.outputs.ok == '1'
+        id: info
+        working-directory: ${{ matrix.dir }}
+        run: |
+          DEB=$(ls packages/*.deb | head -1)
+          echo "=== $DEB ==="
+          dpkg-deb -I "$DEB"
+          echo "=== Noi dung ==="
+          dpkg-deb -c "$DEB"
+          shasum -a 256 "$DEB" | tee "$DEB.sha256"
+          VER=$(dpkg-deb -f "$DEB" Version | tr '~:' '--')
+          echo "name=${{ matrix.package }}-${VER}-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+
       - uses: actions/upload-artifact@v4
+        if: steps.check.outputs.ok == '1'
         with:
-          name: SplitCar-deb
-          path: packages/*.deb
+          name: ${{ steps.info.outputs.name }}
+          path: |
+            ${{ matrix.dir }}/packages/*.deb
+            ${{ matrix.dir }}/packages/*.sha256

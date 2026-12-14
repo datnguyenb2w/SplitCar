@@ -14,7 +14,7 @@ Máy mục tiêu: iPhone X, iOS 16.7.10, Dopamine (rootless).
    - **⇄**: đổi chỗ hai bên
    - **▯▯**: đổi tỉ lệ 50/50 → 60/40 → 40/60
    - **Chế độ hiển thị**: *kéo giãn* (ổn định hơn, hình có thể méo) ↔ *vừa khung* (app tự dàn lại trang, có thể không ăn trên một số app)
-   - **⊗**: đóng chia đôi, trở về CarPlay gốc (bong bóng vẫn còn)
+   - **⊗**: đóng chia đôi, trở về CarPlay gốc (bong bóng vẫn còn). *Từ 0.2.5: thay bằng nút **🏠 về CarPlay** màu xanh ở trên cùng dock.*
 4. App đã chọn được nhớ cho lần sau.
 
 ## Cài đặt
@@ -40,3 +40,74 @@ Cách 2: cài WSL (Ubuntu) rồi cài Theos theo https://theos.dev/docs/installa
 - Chạy 2 app + CarPlay cùng lúc tốn RAM; iPhone X (3 GB) có thể tự tắt một app nặng.
 - App có DRM (Netflix…) sẽ hiện màn đen.
 - Một app không thể vừa chạy trên xe vừa trên iPhone; iPhone sẽ hiện "Đang chạy trên màn hình xe".
+
+## Công tắc hook và chế độ an toàn (từ 0.2.5)
+File: `/var/mobile/Library/Preferences/vn.splitcar.plist` (mở bằng Filza; file chỉ xuất hiện sau lần dùng đầu tiên, có thể tự tạo).
+- `hookKeepAlive`, `hookRotationGuard`, `hookPlaceholder`, `hookCallMinimize` (Boolean, mặc định YES). Đặt NO rồi respring để tắt từng nhóm.
+- `hookCallMinimize`: khi có cuộc gọi, SplitCar tự thu nhỏ để lộ giao diện cuộc gọi của CarPlay, và không cho mở chia đôi trong lúc gọi. Không xác định được trạng thái cuộc gọi thì coi như **đang có cuộc gọi**. Nếu iOS không cho theo dõi cuộc gọi, chia đôi bị khoá (bong bóng đỏ). Đặt NO nghĩa là anh chủ động bỏ cơ chế này; log sẽ ghi cảnh báo.
+- `diagDryRun` (từ 0.2.5-7, mặc định YES): khi chạm bong bóng đang khoá, ghi một lần khối chẩn đoán `SC-038 DO KHO`. Chỉ đọc, không mở khoá. Đặt NO để tắt.
+- `safeMode`: tweak tự đặt YES khi:
+  - SpringBoard chết 3 lần liền trong vòng 30 giây sau khởi động, **hoặc**
+  - 2 phiên chia đôi liên tiếp kết thúc bất thường (crash hoặc respring khi đang chia đôi).
+  Khi đó SplitCar **không cài hook nào trong SpringBoard và không hiện bong bóng**. App bị ép hướng xoay từ phiên trước được trả về hướng mặc định sau khoảng 3 giây. Sửa `safeMode` thành NO rồi respring để bật lại. Muốn gỡ sạch hoàn toàn thì gỡ gói bằng Sileo.
+- Lưu ý: tweak không phân biệt được respring do anh bấm với crash. Respring tay 3 lần trong 30 giây, hoặc respring 2 lần khi đang chia đôi, cũng bị tính là lỗi.
+- Bị respring: tắt lần lượt từng hook để tìm hook gây lỗi, rồi báo lại kèm file crash.
+
+## Tự kiểm tra khi khởi động (từ 0.2.5)
+- Mỗi lần SpringBoard khởi động, tweak kiểm tra chữ ký của khoảng 25 hàm riêng của iOS mà nó dùng. Log có dòng `TU KIEM: x/y API khop`.
+- So khớp **chính xác** chữ ký (không gộp các kiểu số nguyên khác nhau).
+- Lệch hàm tạo cửa sổ: **không hiện gì** trên màn hình xe, chỉ ghi log.
+- Lệch hàm host app, hoặc không theo dõi được cuộc gọi: hiện **bong bóng đỏ có dấu ⚠**. Chạm vào không mở gì. Gửi log (các dòng `TU KIEM LOI`, `CHIA DOI BI KHOA`) cho Claude.
+- App không khởi động xong sau 20 giây: ô đó tự huỷ và báo lỗi đỏ.
+- Hook nào lệch chữ ký thì bị bỏ qua (`BO QUA hook …`), tweak vẫn chạy phần còn lại.
+
+## Xung đột với tweak khác
+CarBridge, CarPlayEnable, SidePlay cũng đưa app lên CarPlay và can thiệp cùng chỗ với SplitCar. Khi thử SplitCar, nên **tắt các tweak đó** (gỡ tạm, hoặc dùng Choicy để tắt chúng trong SpringBoard). Từ 0.2.5: CarBridge là cấu hình dự kiến nên chỉ ghi log. SidePlay/CarPlayEnable thì hiện cảnh báo đỏ một lần mỗi phiên. Không mở cùng một app ở CarBridge (hoặc CarPlay gốc) và SplitCar cùng lúc.
+
+## Giới hạn đã biết trên iOS 16.7.10 (kết quả T1, 13/12/2026)
+- Thiếu hàm tạo scene `_sceneIdentityForApplication:createPrimaryIfRequired:` (Apple bỏ từ iOS 16.3), nên **chia đôi đang bị khoá (bong bóng đỏ)**, chờ bản 0.2.5-7.
+- Thiếu `SBMainDisplaySceneLayoutViewController`: chữ "Đang chạy trên màn hình xe" trên iPhone (placeholder) không hoạt động.
+- Thiếu `_layoutStateManager`: không gắn được `FBSceneMonitor`; việc phát hiện app bị tắt dựa vào bộ kiểm tra mỗi 3 giây.
+- Từ 0.2.5-6: khi thiếu hàm lõi, file log có thêm một khối `CHAN DOAN SC-038` liệt kê các hàm liên quan (chỉ đọc tên, không gọi). Gửi khối này cho Claude.
+
+## Kịch bản thử 0.2.5-7.4 (chỉ khi xe đỗ; KHÔNG thử 0.2.5-7 tới 0.2.5-7.3)
+
+**Điều kiện dừng ngay** (theo Bơ). Gặp một trong các trường hợp sau thì rút cáp, respring, gửi log:
+- lớp phủ che giao diện CarPlay gốc, chạm vào CarPlay không ăn;
+- trạng thái khoá không đúng dự kiến, ví dụ bong bóng mở được chia đôi;
+- crash hoặc respring;
+- không khôi phục được hệ thống.
+
+**Cách khôi phục:**
+- Rút cáp CarPlay.
+- Nếu vẫn không ổn: dùng Choicy tắt SplitCar trong SpringBoard, hoặc gỡ gói bằng Sileo.
+- Nếu SpringBoard respring liên tục: khởi động lại máy để thoát jailbreak.
+Trước khi thử: dùng Choicy tắt SidePlay2 trong SpringBoard, CarPlay và CarPlayTemplateUIHost.
+
+| Mã | Thao tác | Cần gửi |
+|---|---|---|
+| T1 | Mở sẵn một app nhạc trên iPhone, rồi cắm cáp. Kiểm tra: bong bóng nhỏ, chạm được mọi chỗ khác của CarPlay. Log có dòng `#n san sang (bong bong 56x56, da kiem tra SAU KHI HIEN)`. Lưu ý: từ 0.2.5-7.4, sau một thông báo ngắt mơ hồ bong bóng có thể **không hiện** cho tới lần cắm cáp sau. Đây là thiết kế (fail-closed), không phải lỗi. | log |
+| T3a | Chạm bong bóng một lần. Bong bóng vẫn khoá, đó là đúng. | log (khối `SC-038 DO KHO`) |
+| T4 | Rút cáp, chờ 5 giây, cắm lại. **Lặp lại 5 lần**, quay video cả màn hình xe lẫn tay rút cáp. Thêm 1 lần: rút cáp rồi chờ đủ 70 giây mới cắm lại. | video và log |
+| T5 | Nhờ người gọi FaceTime âm thanh (máy chỉ dùng sim data) khi CarPlay đang kết nối. Ghi rõ app gọi. | log |
+
+Khi đọc log T4, tìm các dòng `[ket noi]` (thông báo, kiểm tra, chẩn đoán sau hành động) và `[window] #n ...`. Mỗi cửa sổ có số `#n`. Đếm số dòng `tao`, `BAT DAU teardown`, `teardown: HOAN TAT` / `CHUA HOAN TAT` (kèm trạng thái từng bước) và `dealloc` qua các lần rút cắm. Cắm lại thì chỉ có bong bóng hiện lên, chia đôi không tự mở. Có crash thì gửi kèm `SpringBoard-*.ips`.
+
+## Lấy log bằng Filza (từ 0.2.5-4)
+- Thư mục: `/var/mobile/Library/Logs/SplitCar/`. File `splitcar-<ngày giờ>-<PID>.log`, mỗi lần SpringBoard khởi động một file mới (tên không trùng).
+- Giữ tối đa 5 file × 2 MB (kể cả dòng báo cắt), tự xoá file `splitcar-*.log` cũ nhất. **Không đụng** tới `probe-*.log` hay `.dumped-*`. Nếu không xoá được file cũ, SplitCar **không tạo thêm file** trong lần chạy đó.
+- Dòng đầu file ghi phiên bản, commit, model máy, iOS, PID, Session ID và trạng thái các công tắc. `safeMode` ở header là trạng thái **ban đầu**; dòng `[khoi dong] safeMode sau kiem tra` ngay sau đó là trạng thái thật sau khi kiểm tra crash.
+- Không ghi UDID, serial hay tên máy. UUID và chuỗi hex dài được thay bằng `<id>`. **Giới hạn:** bộ lọc này không phải cơ chế ẩn danh toàn diện. Log vẫn có bundle ID app, thời gian thao tác, model máy và phiên bản iOS. Nên đọc lại trước khi gửi cho người khác.
+- Vẫn ghi khi ở chế độ an toàn, để biết lý do.
+- Ghi lỗi (hết dung lượng, mất quyền) thì tắt ghi file cho tới lần khởi động sau; log hệ thống vẫn chạy bình thường.
+- Nếu SpringBoard crash đột ngột, **vài dòng cuối có thể bị mất** vì ghi bất đồng bộ.
+- Tắt: đặt `fileLog = NO` trong `vn.splitcar.plist` rồi respring.
+- Trước khi gửi log, anh nên lướt qua một lượt.
+
+## Đọc log
+Tìm các dòng `[SplitCar]`: `TU KIEM …` (API), `Hook …` / `BO QUA hook …` (hook nào chạy được), `[ket noi] …` (cắm/rút), `[window] …`, `[slot] …` (tạo, cập nhật, giải phóng, kiểm tra app còn sống), `[cuoc goi] …`. Log giới hạn tần suất khoảng 20 dòng mỗi giây và tối đa 5000 dòng mỗi lần chạy. Từ 0.2.5-4, log được ghi **cả** vào hệ thống log của iOS (dung lượng do iOS quản lý) **và** vào file riêng của SplitCar (xem mục "Lấy log bằng Filza").
+
+## Gói thăm dò SplitCar Probe (cho cách B)
+- Gói riêng `vn.splitcar.probe`, chỉ chạy trong process CarPlay. Từ probe2: **thụ động hoàn toàn** (không hook), chỉ đọc thông tin class/hàm và ghi log.
+- Log: `/var/mobile/Library/Logs/SplitCar/probe-*.log` (dự phòng `/var/tmp/SplitCar/`). Tối đa 3 file × 8 MB.
+- Lần cắm xe đầu tiên sau khi cài sẽ dump đầy đủ; những lần sau chỉ ghi gọn. Muốn dump lại: xoá file `.dumped-*` trong cùng thư mục.

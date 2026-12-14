@@ -91,7 +91,7 @@ static NSArray<NSDictionary *> *SCInstalledApps(void)
             b.tag = i;
             [b addTarget:self action:@selector(tapped:) forControlEvents:UIControlEventTouchUpInside];
 
-            UIImage *icon = ((id (*)(id, SEL, id, int, CGFloat))objc_msgSend)(objc_getClass("UIImage"), NSSelectorFromString(@"_applicationIconImageForBundleIdentifier:format:scale:"), app[@"id"], 2, [UIScreen mainScreen].scale);
+            UIImage *icon = SCIconForBundle(app[@"id"]);
             UIImageView *iv = [[UIImageView alloc] initWithImage:icon];
             iv.frame = CGRectMake((cell - iconSize) / 2, 6, iconSize, iconSize);
             iv.userInteractionEnabled = NO;
