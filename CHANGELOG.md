@@ -548,3 +548,10 @@ Quy chế 2.0 được chủ dự án phê duyệt và có hiệu lực từ 14/
 - `DX-001` giữ nguyên.
 
 **Không cấp quyền ghi mới.** T4 giữ nguyên phân công.
+
+## 0.2.5-8 (Codex, 14/12/2026) — NV-20261214-01, SC-039.4, bước A
+
+- Sau T4 bản 7.4, lần tạo cửa sổ sau khi kéo không qua kiểm tra khung. Chưa xác nhận nguyên nhân UIKit. Dùng chung SCBubbleGeometry.c cho tweak và test để căn vị trí mục tiêu theo pixel màn hình xe, giới hạn khung 56×56 point và tránh cộng gốc hai lần.
+- Vị trí lưu hỏng dùng mặc định đã kiểm tra. Vị trí hữu hạn ngoài vùng được kẹp nếu tính toán an toàn. Chỉ ghi vị trí khi kết thúc kéo thành công. Kiểm tra màn hình, hệ tọa độ và scale. Thêm log [frame] cho thu gọn, sau hiện, cuối thao tác kéo và lỗi.
+- Giữ so sánh tuyệt đối trên frame thực, chính sách ẩn và chặn khi không xác minh được. Không đổi SCConnLogic, khóa, bảo vệ cuộc gọi, safeMode hoặc chính sách thời hạn cờ an toàn.
+- Kiểm thử C độc lập trên Linux gồm hình học và hồi quy kết nối. Chưa build iOS, chưa chạy lại bộ lọc Foundation trên bản này, chưa thử thiết bị. Xem HUONG-DAN.md trước khi thử.

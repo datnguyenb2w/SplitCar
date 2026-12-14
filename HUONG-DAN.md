@@ -111,3 +111,15 @@ Tìm các dòng `[SplitCar]`: `TU KIEM …` (API), `Hook …` / `BO QUA hook …
 - Gói riêng `vn.splitcar.probe`, chỉ chạy trong process CarPlay. Từ probe2: **thụ động hoàn toàn** (không hook), chỉ đọc thông tin class/hàm và ghi log.
 - Log: `/var/mobile/Library/Logs/SplitCar/probe-*.log` (dự phòng `/var/tmp/SplitCar/`). Tối đa 3 file × 8 MB.
 - Lần cắm xe đầu tiên sau khi cài sẽ dump đầy đủ; những lần sau chỉ ghi gọn. Muốn dump lại: xoá file `.dumped-*` trong cùng thư mục.
+
+## 0.2.5-8 • NV-01 • Kiểm chứng khung bong bóng
+
+Chỉ dùng đúng gói CI đã được anh Đạt duyệt tại cổng 2. Đối chiếu SHA nguồn, SHA-256 của file, Package và Version. Xe đỗ, SidePlay2 tắt như hướng dẫn trên. Giữ khóa chia đôi. Không sửa preferences để tạo lỗi trên xe.
+
+1. T1 trước. Kiểm tra bong bóng, trạng thái khóa và thao tác CarPlay gốc. Chỉ làm T4 sau khi Bơ đánh giá T1 đạt.
+2. Respring trước T4. Quay video thao tác và màn hình. Kiểm tra kéo lần lượt tới giữa màn hình, sát mép phải và sát góc trên trái. Ghi vị trí trước mỗi lần rút. Kiểm tra vị trí được khôi phục sau từng lần cắm.
+3. Rút cáp, chờ 5 giây, cắm lại. Làm đủ 5 chu kỳ. Thêm một chu kỳ có bong bóng đang hiện trước khi rút, chờ đủ 70 giây rồi cắm lại. Giữ log trọn bài thử.
+4. Theo từng số cửa sổ, ghép dòng [frame] drag, collapse, publish với [window]. Đối chiếu nguồn, scale s, input trước chuẩn hóa, local sau chuẩn hóa, target và actual. Hai khung phải khớp chính xác và rộng, cao 56 point. Nếu thiếu dòng log, ghi rõ thiếu bằng chứng. Không suy diễn UIKit đã làm tròn từ dữ liệu mô phỏng.
+5. Mọi chu kỳ hợp lệ phải hiện lại bong bóng, không mở chia đôi, không che hay cản CarPlay, không crash hoặc respring bất thường. Nếu bong bóng mất, ghi không đạt chức năng kể cả khi fail-closed hoạt động đúng. Không tính những lần bị cờ chặn là đạt.
+
+Dừng ngay nếu thấy LOP PHU KHONG AN TOAN, mất tương tác, che CarPlay, khóa sai, crash/respring hoặc không khôi phục được. Rút cáp và áp dụng phần cách khôi phục ở trên. Gửi video, log và SpringBoard-*.ips nếu có. Không đặt lại cờ để tiếp tục cùng bài thử. NV-02 được đánh giá riêng.
