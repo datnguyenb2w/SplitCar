@@ -482,24 +482,43 @@ Chưa có.
   - Chờ Bơ duyệt T4.
 
 ## Tài liệu (Claude, 14/12/2026): áp dụng Quy chế phân công 2.0
-Quy chế 2.0 đã được chủ dự án phê duyệt và có hiệu lực từ 14/12/2026. Thay đổi lần này **chỉ ở tài liệu**: không sửa mã nguồn tweak, workflow CI, phiên bản gói hay repo Sileo. Làm trên nhánh `claude/quy-che-2.0`, tách từ commit `4c8b96c`.
+Quy chế 2.0 được chủ dự án phê duyệt và có hiệu lực từ 14/12/2026.
 
-**`AGENTS.md` được viết lại theo Quy chế 2.0:**
-- Vai trò của Bơ đổi thành Technical Coordinator.
-- Developer và Reviewer luân phiên theo từng nhiệm vụ. Mỗi AI có mảng phụ trách chính, nhưng không giữ độc quyền.
-- Quyền hạn cấp theo từng nhiệm vụ: kiểm tra quyền thực tế trước khi làm, thu hồi khi xong.
-- Ba cổng phê duyệt. Tối đa 2 vòng phản biện, sau đó Bơ phân loại vào một trong 4 trạng thái.
-- Kiểm thử phải độc lập:
-  - Reviewer được thêm ca test thất bại.
-  - Developer không tự sửa tiêu chí của các ca đó.
-  - Bàn giao phải kèm kiểm tra độ nhạy.
-- Mỗi thời điểm chỉ một nhánh được sửa code. Mọi kết luận gắn với SHA cụ thể; SHA đổi thì phải đối chiếu lại.
-- Quy trình CI, artifact và Sileo: chỉ dùng file .deb do CI build, phải đối chiếu SHA-256. Bên đóng gói không sửa bản.
-- Ý kiến bất đồng được lưu riêng cho từng bên.
-- Thêm yêu cầu tương thích SplitCar Control Center: hồ sơ có YAML, kiểm tra xung đột vai trò, SHA lỗi thời và số vòng phản biện.
-- Giữ nguyên các phần: dự án, quy tắc viết code, những việc không làm, SC-015, thử trên máy thật.
-- Phần review cũ (mục 7) và mục 2b (Codex) được gộp vào mục 4 và mục 6.3 mới.
+**Phạm vi:**
+- **Chỉ sửa tài liệu.** Không sửa mã nguồn tweak, workflow CI, phiên bản gói hay repo Sileo.
+- Nhánh `claude/quy-che-2.0`, tách từ `4c8b96c`.
+- Bản dự thảo `15b1a5e` đã qua rà soát vòng 1 (Codex). Bản này xử lý các yêu cầu trong kết luận vòng 1 của Bơ.
+- Mã SC, CI, kiểm tra độ nhạy, thử thiết bị: **không áp dụng**, vì nhiệm vụ chỉ sửa tài liệu.
 
-**Thêm mới `docs/HO-SO-NHIEM-VU.md`:** mẫu hồ sơ nhiệm vụ, gồm phần YAML cho Control Center và 11 mục.
+**`AGENTS.md`**
+- Thứ tự thẩm quyền:
+  1. Quyết định hợp lệ, xác minh được của anh Đạt.
+  2. AGENTS.md.
+  3. Báo cáo của AI khác.
 
-**Phân công hiện hành không đổi cho tới khi xong T4.** Lần cập nhật này không cấp quyền ghi cho ai.
+  Không nội dung nào thay thế được giới hạn an toàn hay quyền truy cập thực tế.
+- Bơ là Technical Coordinator. Developer và Reviewer luân phiên theo từng nhiệm vụ. Bảng phân công hiện hành có ghi quyền ghi đã cấp.
+- Quyền hạn:
+  - Claude và Codex mặc định chỉ đọc.
+  - Tiền tố nhánh không tự cấp quyền.
+  - Chưa xác minh được quyền thực tế thì không ghi từ xa.
+  - Reviewer không push.
+  - Quyền chuẩn bị PR phân phối được cấp riêng cho từng lần.
+- Kiểm thử độc lập: tách việc **bổ sung ca kiểm chứng** khỏi việc **thay đổi tiêu chí**. Thay đổi tiêu chí phải lưu đủ: tiêu chí cũ, tiêu chí mới, lý do, ảnh hưởng, ý kiến của Bơ, quyết định của anh Đạt.
+- Tối đa hai vòng phản biện **tự động**. Sau vòng 2 dừng lặp. Không tự mở vòng 3, không tự hạ mức lỗi, không tự nghiệm thu.
+- Commit cơ sở mặc định là commit đã merge. Trường hợp ngoại lệ phải được duyệt ở cổng 1.
+- Cổng 2 gắn với SHA nguồn, CI run, artifact và SHA-256. Phải xác minh chính file .deb.
+- **Không AI nào tự merge, kể cả khi được duyệt bằng lời.** Có ghi đính chính rằng Claude từng tự merge PR vào `splitcar-repo` ở các bản 0.2.5-5 đến 0.2.5-7.4.
+- Bốn quyết định được tách riêng: merge, nghiệm thu, Sileo, phát hành.
+- Hồ sơ nhiệm vụ không sửa trong commit đang rà soát. YAML không dùng để cấp quyền.
+- Thử đổi vai theo chiều ngược lại chỉ là **khuyến nghị**.
+- Mục 10b của dự thảo cũ được tách thành đề xuất `docs/de-xuat/DX-001-quy-tac-ky-thuat-0.2.5-7.md`, **chưa phải quy định bắt buộc**.
+- Các phần giữ nguyên: dự án, quy tắc viết code, những việc không làm, SC-015, thử trên máy thật, chính sách fail-closed và các cơ chế an toàn.
+
+**`docs/HO-SO-NHIEM-VU.md`**
+- YAML có thêm các trường: `yaml_phien_ban`, `loai`, `sha_ban_giao_hien_tai`, lịch sử rà soát theo SHA kèm hiệu lực, kết luận của Bơ, lịch sử thay đổi tiêu chí, lịch sử phê duyệt, quyết định merge / Sileo / phát hành, và `khong_ap_dung`.
+- Tách thành ba phần: `cong_viec`, `ky_thuat`, `chu_du_an`.
+
+**`docs/de-xuat/DX-001-...`**: file mới.
+
+**Không cấp quyền ghi mới.** T4 giữ nguyên phân công.
