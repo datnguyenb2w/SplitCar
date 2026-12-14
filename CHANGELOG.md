@@ -649,3 +649,29 @@ Quy chế 2.0 được chủ dự án phê duyệt và có hiệu lực từ 14/
   - Cập nhật scene xuất hiện muộn (S5b).
   - HUONG-DAN siết tiêu chí T4b(b).
 - **Test mới** `tests/diag_core_test.c`: 102 phép kiểm. Kiểm tra độ nhạy bắt được 9/9 lỗi cài vào bản sao. Workflow **không đổi**, nên test này chạy độc lập.
+
+### NV-02 bản sửa cuối sau rà soát vòng 2 (Claude, 14/12/2026)
+
+**Căn cứ:** anh Đạt duyệt mở rộng phạm vi (PR #5, issuecomment-7704198786). Được sửa tối thiểu `SCFileLog` để tách hàng đợi và dung lượng của log chẩn đoán, đồng thời xử lý các điểm P2. Codex chỉ xác minh tập trung, không mở vòng 3.
+
+**`SCFileLog.mm`:**
+- Thêm `SCFileLogWriteDiag` và `SCWriteDiagLineOnQueue`. **Đường ghi log an toàn giữ nguyên, không xoá hay sửa dòng nào.**
+- `[diag]` có hàng đợi riêng (`gDiagPending`, tối đa 32), không dùng `gPending` (256).
+- Ngân sách byte riêng `gDiagBytes`, 64 KB mỗi file, **không** cộng vào `gBytes`. Nhờ vậy giới hạn 2 MB của log an toàn không bị giảm. File có thể dài thêm tối đa 64 KB khi bật chẩn đoán.
+- Vẫn chạy trên cùng hàng đợi nối tiếp để giữ thứ tự dòng, và dừng khi file log đã tắt.
+
+**`SCDiag.mm`:**
+- Ghi file qua đường riêng. Dòng không xếp được vào hàng đợi file sẽ được báo ở dòng kế tiếp. "Đã ghi" nghĩa là ngân sách cho phép và đã gửi NSLog; **xếp hàng file không có nghĩa là đã có trong file.**
+- Lấy thời gian nằm trong vùng `@try`.
+- Nhãn S4 tách "mẫu lấy lúc t" với "từ t có N thay đổi không ghi được".
+
+**`SCDiagCore`:**
+- `SCDiagS4NewWindow` giữ mốc ghi cuối, nên giới hạn 1 dòng S4/giây áp dụng xuyên cửa sổ.
+- `SCDiagFileAdmit` quản lý ngân sách byte riêng, có phần dự trữ cho dòng báo đã đạt giới hạn.
+
+**HUONG-DAN:** ghi rõ giới hạn quan sát UIScene và S4. Không suy ra "không có tín hiệu" từ việc thiếu log.
+
+**Test:**
+- `diag_core_test.c`: 118 phép kiểm, đạt.
+- Kiểm tra độ nhạy: bắt được 12/12 lỗi cài.
+- Đối chứng hàng đợi (mô hình tách điều kiện nhận từ `SCFileLog.mm`): số dòng an toàn được nhận **giống hệt** khi bật và tắt chẩn đoán, ở mức 250–256/256 với 0–40 dòng `[diag]`.

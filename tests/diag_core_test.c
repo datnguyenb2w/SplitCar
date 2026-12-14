@@ -74,6 +74,41 @@ int main(void)
     SCDiagS4Init(&s);
     CHECK(SCDiagS4Observe(&s, &C, 0.0) == true);
 
+    // --- P2 vong 2: chuoi doi chung cua Codex. A ghi luc 10, B bi tu choi luc 11, C xuat hien luc 12.
+    SCDiagS4Init(&s);
+    CHECK(SCDiagS4Observe(&s, &A, 10.0)); SCDiagS4Committed(&s, true, 10.0);
+    CHECK(SCDiagS4Observe(&s, &B, 11.0)); SCDiagS4Committed(&s, false, 11.0);
+    CHECK(SCDiagS4Observe(&s, &C, 12.0));
+    CHECK(s.lost == 1 && s.pendingSince == 11.0);   // moc la "thay doi dau tien chua ghi", KHONG phai moc cua C
+    SCDiagS4Committed(&s, true, 12.0);
+
+    // --- P2 vong 2: 1 dong S4/giay xuyen cua so. Ghi luc 12, cua so moi luc 12.1 -> chua duoc ghi.
+    SCDiagS4NewWindow(&s);
+    CHECK(s.haveWritten == false && s.pending == false && s.lost == 0);
+    CHECK(SCDiagS4Observe(&s, &A, 12.1) == false);  // mau dau cua cua so moi phai cho toi >= 13.0
+    CHECK(s.pending && s.pendingSince == 12.1);
+    CHECK(SCDiagS4Observe(&s, &A, 13.0) == true);
+    // Init (khong phai NewWindow) thi xoa moc: dung cho khoi dong tien trinh
+    SCDiagS4Init(&s);
+    CHECK(SCDiagS4Observe(&s, &A, 13.1) == true);
+
+    // --- Ngan sach byte rieng cua [diag] trong file (64 KB, du tru 160 byte cho dong bao)
+    const unsigned long long cap = 64 * 1024, reserve = 160;
+    CHECK(SCDiagFileAdmit(0, 0, 200) == SCDiagFileWrite);
+    CHECK(SCDiagFileAdmit(cap - reserve - 200, 0, 200) == SCDiagFileWrite);     // vua khit
+    CHECK(SCDiagFileAdmit(cap - reserve - 199, 0, 200) == SCDiagFileCapNote);   // vuot 1 byte
+    CHECK(SCDiagFileAdmit(0, 1, 10) == SCDiagFileDrop);                          // da het truoc do
+    CHECK(SCDiagFileAdmit(0, 0, cap) == SCDiagFileCapNote);                      // mot dong qua dai
+    CHECK(SC_DIAG_FILE_MAX_PENDING == 32);
+    // Mo phong ghi lien tuc dong 150 byte: tong byte [diag] khong bao gio vuot 64 KB ke ca dong bao
+    { unsigned long long used = 0; int capped = 0, notes = 0;
+      for (int i = 0; i < 2000; i++) {
+          SCDiagFileVerdict v = SCDiagFileAdmit(used, capped, 150);
+          if (v == SCDiagFileWrite) used += 150;
+          else if (v == SCDiagFileCapNote) { capped = 1; notes++; used += 110; }
+      }
+      CHECK(notes == 1 && used <= cap); }
+
     printf("PASS: %d kiem tra chan doan\n", checks);
     return 0;
 }

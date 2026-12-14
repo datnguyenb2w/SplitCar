@@ -151,6 +151,15 @@ Bản này **không đổi hành vi**. Nó chỉ thêm log chẩn đoán, và lo
 - `[diag] S4`: mẫu 1 giây một lần, chỉ ghi khi có thay đổi.
 - `[diag] S5`: thông tin lúc tạo cửa sổ.
 
-Câu cần trả lời: **khi rút cáp, dòng nào đổi đầu tiên.** Tối đa 200 dòng `[diag]` mỗi lần chạy.
+Câu cần trả lời: **khi rút cáp, dòng nào đổi đầu tiên.**
+
+**Giới hạn của log chẩn đoán:**
+- Tối đa 200 dòng `[diag]` mỗi lần chạy, tối đa 5 dòng mỗi giây.
+- Trong file, `[diag]` có hàng đợi riêng và giới hạn riêng **64 KB**, không lấy chỗ của log an toàn. Vì vậy khi bật chẩn đoán, file log có thể dài hơn 2 MB, tối đa thêm 64 KB.
+- Dòng `[diag]` luôn có trong log hệ thống. Riêng trong file có thể **thiếu**: khi đó dòng `[diag]` kế tiếp sẽ ghi rõ "chi co trong log he thong".
+
+**Cách hiểu kết quả:**
+- **Không thấy dòng S2 không có nghĩa là iOS không gửi tín hiệu.** SplitCar chỉ ghi các scene liên kết được với màn hình hoặc cửa sổ của mình. Vì vậy ở lần (b), khi không có cửa sổ, S2 của màn hình mới có thể không được ghi.
+- Dòng S4 có ghi "khong ghi duoc" nghĩa là đã có thay đổi bị mất trong khoảng đó. Khi ấy chỉ được kết luận là thiếu dữ liệu, **không** được gán thời điểm cho mẫu đó.
 
 Dừng ngay theo các điều kiện dừng đã nêu ở trên (lớp phủ không an toàn, che CarPlay, crash).

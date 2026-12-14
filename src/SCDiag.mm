@@ -35,6 +35,7 @@ static double SCNow(void) { return [[NSProcessInfo processInfo] systemUptime]; }
 
 static SCDiagBudget gBudget;
 static BOOL gBudgetReady = NO;
+static int gFileRejected = 0; // so dong [diag] khong xep duoc vao hang doi file rieng (van co trong NSLog)
 
 // Tra ve YES neu dong da duoc chap nhan de ghi. Khong bao gio nem ngoai le ra ngoai.
 static BOOL SCDiagEmit(double t, NSString *msg)
@@ -49,12 +50,18 @@ static BOOL SCDiagEmit(double t, NSString *msg)
             line = [NSString stringWithFormat:@"[SplitCar] [diag] t=%.3f DAT TRAN %d dong chan doan, ngung ghi chan doan cho lan chay nay", t, SC_DIAG_MAX_LINES];
         else {
             int dropped = SCDiagBudgetTakeDropped(&gBudget);
-            line = [NSString stringWithFormat:@"[SplitCar] [diag] t=%.3f %@%@", t, msg,
-                    dropped ? [NSString stringWithFormat:@" (truoc do bo %d dong [diag] vi qua %d dong/giay)", dropped, SC_DIAG_MAX_PER_SEC] : @""];
+            NSMutableString *notes = [NSMutableString string];
+            if (dropped) [notes appendFormat:@" (truoc do bo %d dong [diag] vi qua %d dong/giay)", dropped, SC_DIAG_MAX_PER_SEC];
+            if (gFileRejected) [notes appendFormat:@" (truoc do %d dong [diag] chi co trong log he thong, khong vao file)", gFileRejected];
+            gFileRejected = 0;
+            line = [NSString stringWithFormat:@"[SplitCar] [diag] t=%.3f %@%@", t, msg, notes];
         }
         NSString *safe = SCRedactString(line); // loc TRUOC khi vao NSLog (D4)
         NSLog(@"%@", safe);
-        SCFileLogWrite(safe);
+        // Duong file RIENG (hang doi va ngan sach byte tach khoi log an toan). YES = da xep hang,
+        // CHUA phai da co trong file; NSLog o tren la kenh da ghi.
+        if (!SCFileLogWriteDiag(safe)) gFileRejected++;
+        // "Da ghi" o day nghia la: ngan sach chan doan cho phep va da gui NSLog.
         return v == SCDiagAllow;
     } @catch (NSException *e) { return NO; }
 }
@@ -177,9 +184,12 @@ static void SCDiagSampleTick(NSUInteger wid)
             @try { x.modes = s ? (long)s.availableModes.count : -1; } @catch (NSException *e) { x.modes = -1; }
             if (!SCDiagS4Observe(&gS4, &x, t)) return;
             int lost = gS4.lost;
-            BOOL ok = SCDiagLog(t, @"S4 #%lu mau: man_hinh_trong_screens=%@ scene=%@ displayConfiguration=%@ modes=%ld (phat hien t=%.3f%@)",
-                                (unsigned long)wid, SCTriName(x.inScreens), SCActName(x.act), SCDcName(x.dc), x.modes,
-                                gS4.pendingSince, lost ? [NSString stringWithFormat:@"; mat %d thay doi trung gian", lost] : @"");
+            // P2 vong 2: khi co thay doi bi mat, KHONG gan mau hien tai cho moc pendingSince.
+            NSString *when = lost
+                ? [NSString stringWithFormat:@"mau lay luc t=%.3f; tu t=%.3f co %d thay doi khong ghi duoc, khong biet thoi diem rieng cua mau nay", t, gS4.pendingSince, lost]
+                : [NSString stringWithFormat:@"doi tu t=%.3f", gS4.pendingSince];
+            BOOL ok = SCDiagLog(t, @"S4 #%lu mau: man_hinh_trong_screens=%@ scene=%@ displayConfiguration=%@ modes=%ld (%@)",
+                                (unsigned long)wid, SCTriName(x.inScreens), SCActName(x.act), SCDcName(x.dc), x.modes, when);
             SCDiagS4Committed(&gS4, ok, t);
             if (ok) gS4.lost = 0;
         }
@@ -213,8 +223,9 @@ void SCDiagStart(void)
             {
                 NSString *sn = shortNames[i];
                 [nc addObserverForName:names[i] object:nil queue:[NSOperationQueue mainQueue] usingBlock:^(NSNotification *note) {
-                    double t = SCNow();
+                    double t = NAN;
                     @try {
+                        t = SCNow();
                         if (![note.object isKindOfClass:[UIWindowScene class]]) return;
                         UIWindowScene *ws = note.object;
                         UIScreen *scr = nil;
@@ -242,8 +253,8 @@ void SCDiagStart(void)
             {
                 BOOL hidden = [n isEqualToString:UIWindowDidBecomeHiddenNotification];
                 [nc addObserverForName:n object:nil queue:[NSOperationQueue mainQueue] usingBlock:^(NSNotification *note) {
-                    double t = SCNow();
                     @try {
+                        double t = SCNow();
                         UIWindow *w = gDW, *e = gEndW;
                         NSString *tag = nil;
                         if (w && note.object == w && gDWid) tag = [NSString stringWithFormat:@"#%lu", (unsigned long)gDWid];
@@ -262,8 +273,8 @@ void SCDiagStart(void)
 void SCDiagScreenNote(const char *kind, id object)
 {
     if (!SCDiagEnabled() || ![NSThread isMainThread]) return;
-    double t = SCNow();
     @try {
+        double t = SCNow();
         UIScreen *s = [object isKindOfClass:[UIScreen class]] ? object : nil;
         uintptr_t p = (uintptr_t)(__bridge void *)s;
         NSString *who = !s ? @"khong phai UIScreen" :
@@ -281,7 +292,7 @@ void SCDiagWindowBegan(UIWindow *window, UIScreen *screen, NSUInteger wid)
         double t = SCNow();
         SCDiagStopTimer(); // phong truong hop phien truoc chua ket thuc
         gDW = window; gDS = screen; gDWid = wid;
-        SCDiagS4Init(&gS4);
+        SCDiagS4NewWindow(&gS4); // giu moc ghi cuoi: 1 dong S4/giay xuyen cua so
         UIWindowScene *ws = SCDiagSceneOf(window);
         gScenePtr = (uintptr_t)(__bridge void *)ws;
         gScreenPtr = (uintptr_t)(__bridge void *)screen;
@@ -304,8 +315,8 @@ void SCDiagWindowEnded(NSUInteger wid, const char *why)
 {
     if (!SCDiagEnabled() || ![NSThread isMainThread]) return;
     if (!wid || wid != gDWid) return; // goi lap lai hoac cua so khac: bo qua
-    double t = SCNow();
     @try {
+        double t = SCNow();
         SCDiagStopTimer();
         SCDiagLog(t, @"#%lu ket thuc chan doan (%s)", (unsigned long)wid, why ?: "?");
     } @catch (NSException *e) {}

@@ -47,3 +47,17 @@ void SCDiagS4Committed(SCDiagS4 *s, bool ok, double t)
     s->pending = false;
     s->lastWriteT = t;
 }
+
+void SCDiagS4NewWindow(SCDiagS4 *s)
+{
+    double keep = s->lastWriteT;
+    SCDiagS4Init(s);
+    s->lastWriteT = keep;
+}
+
+SCDiagFileVerdict SCDiagFileAdmit(unsigned long long usedBytes, int capped, unsigned long long lineLen)
+{
+    if (capped) return SCDiagFileDrop;
+    if (usedBytes + lineLen > (unsigned long long)(SC_DIAG_FILE_MAX_BYTES - SC_DIAG_FILE_NOTE_RESERVE)) return SCDiagFileCapNote;
+    return SCDiagFileWrite;
+}

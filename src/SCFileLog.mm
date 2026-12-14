@@ -16,6 +16,7 @@
 
 #import "common.h"
 #import "SCRedact.h"
+#import "SCDiagCore.h"
 #import <fcntl.h>
 #import <unistd.h>
 #import <errno.h>
@@ -143,6 +144,63 @@ void SCFileLogWrite(NSString *msg)
         }
         atomic_fetch_sub(&gPending, 1);
     });
+}
+
+#pragma mark - NV-02: duong ghi RIENG cho log chan doan [diag]
+// Mo rong pham vi duoc anh Dat duyet 14/12/2026 (PR #5). Duong ghi log an toan o tren KHONG doi:
+// - hang doi rieng gDiagPending (toi da 32), khong dung gPending (256) cua log an toan;
+// - ngan sach byte rieng gDiagBytes (64 KB / file), KHONG cong vao gBytes nen khong lam giam 2 MB
+//   cua log an toan. File co the dai them toi da 64 KB khi bat chan doan;
+// - cung hang doi noi tiep de giu thu tu dong trong file; ngung khi file log da tat (gDisabled).
+static atomic_int gDiagPending = 0;
+static atomic_int gDiagDroppedQueue = 0;
+static unsigned long long gDiagBytes = 0; // chi tren gQueue
+static int gDiagCapped = 0;               // chi tren gQueue
+
+static void SCWriteDiagLineOnQueue(NSString *line)
+{
+    if (gDisabled || gFD < 0 || !line) return;
+    NSData *d = [line dataUsingEncoding:NSUTF8StringEncoding allowLossyConversion:YES];
+    if (!d) return;
+    switch (SCDiagFileAdmit(gDiagBytes, gDiagCapped, (unsigned long long)d.length + 1))
+    {
+        case SCDiagFileDrop: return;
+        case SCDiagFileCapNote: {
+            const char *note = "(CHAN DOAN: dat gioi han 64 KB rieng cua [diag] trong file nay; cac dong [diag] sau chi con trong log he thong)\n";
+            gDiagCapped = 1;
+            if (SCWriteAll(note, strlen(note))) gDiagBytes += strlen(note);
+            return;
+        }
+        case SCDiagFileWrite: break;
+    }
+    if (!SCWriteAll((const char *)d.bytes, d.length)) return;
+    if (!SCWriteAll("\n", 1)) return;
+    gDiagBytes += d.length + 1;
+}
+
+// Tra ve YES neu dong da duoc XEP vao hang doi ghi file (chua phai da co trong file).
+BOOL SCFileLogWriteDiag(NSString *msg)
+{
+    if (!msg || !atomic_load_explicit(&gAccepting, memory_order_acquire)) return NO;
+    dispatch_queue_t q = gQueue;
+    if (atomic_fetch_add(&gDiagPending, 1) >= SC_DIAG_FILE_MAX_PENDING)
+    {
+        atomic_fetch_sub(&gDiagPending, 1);
+        atomic_fetch_add(&gDiagDroppedQueue, 1);
+        return NO;
+    }
+    NSString *stamp = SCTimestamp();
+    dispatch_async(q, ^{
+        @autoreleasepool
+        {
+            int dropped = atomic_exchange(&gDiagDroppedQueue, 0);
+            if (dropped > 0)
+                SCWriteDiagLineOnQueue([NSString stringWithFormat:@"%@ [SplitCar] [diag] (bo %d dong [diag] vi hang doi rieng day)", SCTimestamp(), dropped]);
+            SCWriteDiagLineOnQueue([NSString stringWithFormat:@"%@ %@", stamp, msg]); // msg da qua bo loc SC-036 o SCDiag.mm
+        }
+        atomic_fetch_sub(&gDiagPending, 1);
+    });
+    return YES;
 }
 
 #pragma mark - Mo file (chay tren gQueue - SC-036.3)
