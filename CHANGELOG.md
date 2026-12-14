@@ -561,3 +561,46 @@ Quy chế 2.0 được chủ dự án phê duyệt và có hiệu lực từ 14/
 - R1. Theo quyết định của anh Đạt sau đánh giá của Bơ, đổi tiêu chí từ pixel gần nhất sang điểm nguyên gần nhất có cả hai mép trên lưới pixel. Lý do là một số bội của 1/3 pt không giữ nguyên giá trị qua mô hình cộng rồi trừ 28 pt. Scale nguyên dùng bước 1 pt. Với scale phân số chỉ dùng bước nguyên tương thích với chiều dài 56 pt, không có điểm hợp lệ thì từ chối. Bước kéo có thể thô hơn. Không sửa frame đọc lại, không thêm dung sai hay gán lại.
 - Cập nhật kỳ vọng A1, A4, A6, D1 và phép kiểm khoảng cách. Bổ sung miền hẹp, gốc lẻ, scale phân số và vòng tâm–khung khi kéo, lưu, đọc lại. Chương trình đối chứng của Claude trên lưới scale 3 cho 0/969.409 vị trí bị từ chối sau sửa. Đây là mô hình số học. Chưa thử trên xe.
 - R2. Hình học được kiểm thử độc lập theo SHA. Tích hợp vào CI để nhiệm vụ riêng, workflow hiện tại giữ nguyên.
+
+## Tài liệu: kênh trao đổi qua GitHub Pull Request (Claude, 14/12/2026)
+
+- **Lý do:** chuyển file qua anh Đạt giữa các AI tốn nhiều công. Bơ (SCC-REVIEW-003) đồng ý có điều kiện, và anh Đạt duyệt lúc 19:12 ngày 14/12/2026:
+  - tạm đóng băng Control Center;
+  - thử trao đổi qua PR trong 2–3 nhiệm vụ.
+- `AGENTS.md`:
+  - Thêm mục **6.6**:
+    - mỗi nhiệm vụ một PR dạng draft;
+    - bảng ai được làm gì trên PR;
+    - nội dung bắt buộc của mô tả PR và của bình luận;
+    - dòng nhận diện `[NV] [Vòng] [Head SHA] [loại]`;
+    - hiệu lực kết luận theo SHA;
+    - cách đo đợt thử nghiệm.
+  - Mục 6.3: bình luận trên PR không được coi là quyền ghi mã.
+  - Mục 9: ghi trạng thái **tạm đóng băng** Control Center ở bản 0.1.0. Kênh mặc định chuyển sang PR.
+- Thêm `.github/pull_request_template.md`.
+- **Không đổi:** vai trò, quyền hạn, ba cổng, giới hạn hai vòng phản biện, workflow CI (mục 6.6.4 giải thích vì sao không thêm điều kiện chạy khi mở PR).
+- **Không áp dụng:** kiểm tra độ nhạy, mã SC, thử thiết bị, vì đây là thay đổi chỉ về tài liệu. CI vẫn tự chạy khi push, nhưng không có thay đổi mã.
+- **Bổ sung lúc 19:41 theo chỉ đạo của anh Đạt ("sau này em merge luôn cho anh"):**
+  - Sửa mục 7.1: Claude được ủy quyền bấm merge, kèm 4 điều kiện bắt buộc: đã duyệt đúng cổng; ghi quyết định lên PR trước khi merge; SHA và hash khớp; CI đạt và không còn yêu cầu sửa.
+  - Codex và Bơ vẫn không merge.
+  - Bảng ở 6.6.2 và câu về PR draft ở 6.6.1 sửa theo cho khớp.
+- **Bổ sung lúc 19:51 theo chỉ đạo của anh Đạt:** anh Đạt chỉ duyệt ở các bước quan trọng và kiểm tra thực tế.
+  - Thêm mục **2.3**:
+    - 4 điểm anh Đạt chạm tay;
+    - mẫu tờ trình tối đa một màn hình, kết thúc bằng một câu hỏi có/không;
+    - cách xử lý khi Claude và Codex bất đồng.
+  - Sửa bảng mục 2:
+    - Bơ thêm việc viết tờ trình và phân xử trước;
+    - Claude thêm việc soạn danh sách bước thử, đọc log sau mỗi lần thử, xác minh file .deb.
+  - Cập nhật bảng phân công hiện hành ở mục 2.2.
+  - Thêm mục **4.2**: danh sách kiểm tra crash và Safe Mode bắt buộc khi rà soát mã hook và UIKit (gồm `%orig`, chữ ký, main thread, retain cycle, rootless, an toàn SplitCar, log).
+  - Không tách thêm vai trò Reverse Engineer hay Architect. Lý do: tách ra sẽ tăng số lần chuyển tay. Dự án cũng đã có nguyên tắc không dịch ngược tweak trả phí.
+- **Bổ sung lúc 19:56:** anh Đạt đã **xoá** dự án Control Center. Mục 9 đổi từ "tạm đóng băng" thành **"đã ngừng và xoá"**. Mục 6.6 bỏ phần "giữ, sửa hay bỏ" kênh PR: kênh PR là cách làm chính thức, đợt đo đầu dùng để điều chỉnh.
+- **Sửa theo rà soát vòng 1 của Codex** (Head `6783fa5`). Bơ đã tổng hợp và anh Đạt duyệt lúc 20:02. Sửa đúng sáu điểm:
+  1. **P1:** quyết định merge phải riêng biệt, nêu hành động, repo, PR, nhánh đích, Head SHA đầy đủ và nguồn quyết định. Bản ghi của Claude chỉ là bằng chứng. Đồng bộ mục 2.3, 7.1, 7.2 và mẫu PR. PR phân phối cần quyết định merge sau khi đã có PR.
+  2. **P1:** khoá SHA lúc merge. Kiểm lại Head, đích, ủy quyền, CI và kết luận ngay trước thao tác, rồi gọi merge kèm `sha` hoặc `expectedHeadOid`. Không khoá được thì dừng.
+  3. **P1:** cần kết luận còn hiệu lực của Reviewer và tổng hợp của Bơ cho đúng Head. Không còn phát hiện chặn, kể cả trong review "Comment".
+  4. **P2:** ngoại lệ "bảo đảm bằng quy chế" chỉ áp dụng cho bình luận trên PR đã giao. Push và merge vẫn phải kiểm tra quyền thực tế. Ủy quyền merge không kéo theo quyền chuẩn bị PR phân phối.
+  5. **P2:** checklist 4.2 thêm kết quả "chưa xác minh". Mục 5 yêu cầu kiểm tra cả khả dụng lẫn chữ ký, nêu rõ `@try` không bảo đảm ABI. Mục 3 thêm callback đến sau teardown.
+  6. **P3:** bỏ Control Center khỏi nơi lưu hồ sơ ở mục 6.1.
+  - Không thêm cổng. Không đổi mã tweak hay workflow. Không nới bảo vệ an toàn.
