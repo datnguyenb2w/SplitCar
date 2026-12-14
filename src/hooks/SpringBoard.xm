@@ -1,5 +1,6 @@
 #import "../common.h"
 #import "../SCSplitWindow.h"
+#import "../SCDiag.h"
 
 
 NSMutableSet *SCHostedBundleIDs(void)
@@ -199,13 +200,17 @@ static void SCLogScreens(NSString *tag, id object)
         @try { SCConnOnConnect(&gConn, SCWorld(), (__bridge const void *)obj); }
         @catch (NSException *e) { SCLog(@"[ket noi] xu ly ket noi loi: %@", e.name); }
         SCLogScreens(@"thong bao ket noi", note.object);
+        SCDiagScreenNote("ket noi", note.object); // NV-02: chi ghi khi diagScreenLife BAT
     }];
     [nc addObserverForName:UIScreenDidDisconnectNotification object:nil queue:[NSOperationQueue mainQueue] usingBlock:^(NSNotification *note) {
         UIScreen *obj = [note.object isKindOfClass:[UIScreen class]] ? note.object : nil;
         @try { SCConnOnDisconnect(&gConn, SCWorld(), (__bridge const void *)obj); }
         @catch (NSException *e) { SCLog(@"[ket noi] xu ly ngat loi: %@", e.name); }
         SCLogScreens(@"thong bao ngat", note.object);
+        SCDiagScreenNote("ngat", note.object); // NV-02
     }];
+
+    SCDiagStart(); // NV-02: khong lam gi khi diagScreenLife TAT (mac dinh)
 
     // Truong hop respring khi dang cam CarPlay
     SCConnOnStartup(&gConn, SCWorld());

@@ -604,3 +604,31 @@ Quy chế 2.0 được chủ dự án phê duyệt và có hiệu lực từ 14/
   5. **P2:** checklist 4.2 thêm kết quả "chưa xác minh". Mục 5 yêu cầu kiểm tra cả khả dụng lẫn chữ ký, nêu rõ `@try` không bảo đảm ABI. Mục 3 thêm callback đến sau teardown.
   6. **P3:** bỏ Control Center khỏi nơi lưu hồ sơ ở mục 6.1.
   - Không thêm cổng. Không đổi mã tweak hay workflow. Không nới bảo vệ an toàn.
+
+## 0.2.5-9 (Claude, 14/12/2026) — NV-20261214-02, SC-039, giai đoạn 1: chẩn đoán thụ động
+
+- **Lý do:** khi cửa sổ SplitCar còn gắn với màn hình xe mà rút cáp, iOS chỉ báo ngắt **sau khi** cửa sổ bị gỡ (T2c, T4 của 7.4 và T4 của 0.2.5-8). Cần dữ liệu để biết tín hiệu nào đổi sớm nhất, trước khi tính chuyện sửa. Cổng 1 do anh Đạt duyệt (Issue #4), kèm 20 ca đối chứng A1–D5 của Codex và 3 điều kiện của Bơ.
+- **Thêm `src/SCDiag.h` và `src/SCDiag.mm`:**
+  - **Công tắc `diagScreenLife` mặc định TẮT.** Đọc một lần mỗi khi SpringBoard khởi động, chỉ nhận kiểu Boolean hoặc số.
+  - **Khi TẮT:** không đăng ký observer, không tạo timer, không ghi log.
+  - **Khi BẬT**, ghi các tín hiệu sau:
+    - S1: thông báo kết nối/ngắt UIScreen;
+    - S2: thông báo công khai của UIScene trên màn hình **không phải** màn hình iPhone;
+    - S3: cửa sổ SplitCar bị ẩn hoặc hiện;
+    - S4: lấy mẫu 1 Hz (màn hình còn trong `UIScreen.screens` không, `activationState`, `displayConfiguration` có/nil/không đọc được, số mode), **chỉ ghi khi đổi**;
+    - S5: thông tin lúc tạo cửa sổ.
+  - **Giới hạn log:** tối đa 200 dòng `[diag]` mỗi lần chạy, tối đa 5 dòng/giây, để còn chỗ cho log an toàn trong giới hạn 20 dòng/giây của SC-029.
+- **Không giữ tham chiếu mạnh mới:**
+  - chỉ dùng `__weak` và số con trỏ (`uintptr_t`) để so sánh;
+  - timer chỉ mang số cửa sổ;
+  - observer đăng ký một lần cho mỗi tiến trình.
+- **Không gọi API riêng mới.** Getter `displayConfiguration` (đã dùng ở `createWindow`) chỉ được gọi sau khi kiểm tra cả sự tồn tại lẫn encoding `@@:`. Kết quả phân biệt ba trường hợp: nil, ngoại lệ, không đọc được.
+- **Điểm gọi**, mỗi chỗ một dòng:
+  - `SpringBoard.xm`: `SCDiagStart`, cùng S1 trong hai observer kết nối/ngắt có sẵn;
+  - `SCSplitWindow.mm`: `SCDiagWindowBegan` cuối `createWindow`; `SCDiagWindowEnded` đầu teardown và trong `releaseUnpublished`.
+- **Không đổi:** `SCConnLogic`, cách tạo/ẩn/gỡ cửa sổ, fail-closed, `gOverlayUnsafe`, `gUnresolvedEssential`, khoá chia đôi, crash guard, safeMode, workflow CI, test hiện có.
+- **Kiểm thử:**
+  - conn_model, redact và hình học chạy như cũ.
+  - Phần Objective-C mới chỉ được kiểm cú pháp bằng clang với khai báo giả lập, **chưa** build với iOS SDK (CI sẽ build).
+  - Không có test tự động cho logic Objective-C. Các ca A1–D5 được đối chiếu tĩnh trong bàn giao, phần còn lại chờ thiết bị.
+- **Chưa thử trên xe.**
