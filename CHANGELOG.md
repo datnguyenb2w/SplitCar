@@ -480,3 +480,9 @@ Chưa có.
   - 4 ảnh trên xe: CarPlay gốc thao tác bình thường; bong bóng nhỏ, kéo đi được, màu trắng.
   - Dò khô SC-038 không thu được mẫu: không xác định được app phía trước, và `-[SBApplication isRunning]` không có trên iOS 16.7.10. Phần kiểm tra chữ ký đã chặn lời gọi này. Chưa sửa.
   - Chờ Bơ duyệt T4.
+- **Kết quả T4 (14/12/2026, xe đỗ): KHÔNG ĐẠT về chức năng, ĐẠT về an toàn.** Chi tiết trong báo cáo `ket-qua-T4-v0.2.5-7.4`.
+  - Bong bóng chỉ hiện ở lần cắm đầu tiên.
+  - Cửa sổ #3 báo `khung 56 CHUA DAT`, xảy ra ngay sau khi người dùng kéo bong bóng. Cờ `gOverlayUnsafe` được bật và chặn bong bóng tới lần respring sau. Nghi do `bubbleOrigin` mang số lẻ, trong khi bước kiểm tra so frame tuyệt đối. Log chưa ghi frame mục tiêu và frame thực tế.
+  - CarPlay gốc hoạt động bình thường trong suốt bài thử. Không crash.
+  - **Phát hiện:** khi còn cửa sổ SplitCar trên màn hình xe, rút cáp **không** sinh thông báo ngắt. Thông báo chỉ đến sau khi cửa sổ bị gỡ. Khi không có cửa sổ, thông báo ngắt đến ngay. Cả 13 thông báo ngắt đều có object. Mỗi lần cắm lại, iOS tạo một UIScreen mới.
+  - Chờ Bơ chốt phạm vi sửa.
