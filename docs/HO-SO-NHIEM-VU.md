@@ -45,23 +45,44 @@ quyen:                          # chỉ là bản ghi; quyền thật phải c�
 
 cong_viec:
   trang_thai: du-thao           # du-thao | cho-cong-1 | dang-trien-khai | dang-ra-soat | cho-tong-hop | cho-cong-2 | dang-thu | cho-cong-3 | ket-thuc | huy
-  vong_phan_bien: 0             # tối đa 2 vòng tự động (AGENTS.md 5)
+  vong_phan_bien: 0             # tối đa hai vòng phản biện tự động (AGENTS.md 5)
 
 ky_thuat:
-  ra_soat:                      # một dòng cho mỗi lượt rà
-    - { vong: 1, sha: <SHA>, nguoi: codex, ket_luan: chua-dat, hieu_luc: con-hieu-luc }   # hieu_luc: con-hieu-luc | can-doi-chieu-lai
-  ket_luan_bo: null             # dat | can-du-lieu-thiet-bi | hoan | chua-dat-an-toan
+  # Lịch sử rà soát KHỞI TẠO RỖNG. Chỉ thêm phần tử khi đã có lượt rà thực tế kèm báo cáo.
+  # Dữ liệu mẫu hay cờ hiệu lực KHÔNG phải bằng chứng rà soát.
+  ra_soat: []
+  # Mỗi phần tử khi có lượt rà thực tế:
+  # - luot: 1                       # lượt rà (1, 2; xác minh SHA cuối ghi luot: xac-minh)
+  #   sha: <SHA đầy đủ 40 ký tự>
+  #   nguoi_ra_soat: codex
+  #   bao_cao: "<tên file hoặc liên kết báo cáo>"
+  #   ket_luan: chua-dat           # dat | dat-mot-phan | chua-dat
+  #   hieu_luc: con-hieu-luc       # con-hieu-luc | can-doi-chieu-lai (khi nội dung được rà đã đổi)
+  #   phat_hien:
+  #     - ma: P1
+  #       muc_do: cao              # cao | trung-binh | thap
+  #       phan_loai: xac-nhan      # xac-nhan | tiem-an | gia-dinh | ngoai-pham-vi | hoan
+  #       tac_dong: can-thu        # can-thu | can-nghiem-thu | theo-doi
+  #       vi_tri: "<file:dòng theo SHA trên>"
+  #       nguon_bang_chung: truc-tiep   # truc-tiep (tự kiểm chứng) | tiep-nhan (lấy từ báo cáo khác, ghi rõ nguồn)
+  #       nguon: "<tên báo cáo nếu tiep-nhan>"
+  #       cach_kiem_chung: "<lệnh/kịch bản/ca test tái hiện>"
+  #       de_xuat_sua: "<...>"
+  #       tra_loi_developer: null   # dong-y | mot-phan | khong, kèm lý do
+  ket_luan_bo: null             # { sha: <SHA đầy đủ>, ket_luan: dat|can-du-lieu-thiet-bi|hoan|chua-dat-an-toan, bao_cao: "...", ngay: ... }
   thay_doi_tieu_chi: []         # { ngay, tieu_chi_cu, tieu_chi_moi, ly_do, anh_huong, danh_gia_bo, duyet: anh-dat|chua }
 
+# Mỗi quyết định PHẢI tham chiếu đúng đối tượng được duyệt (hồ sơ, SHA, artifact, SHA-256, PR).
+# Quyết định KHÔNG tự kế thừa sang SHA/phiên bản/artifact khác khi chưa được anh Đạt xác nhận lại.
 chu_du_an:
-  cong_1: { duyet: false, ngay: null }
-  cong_2: { duyet: false, ngay: null, sha_nguon: null, ci_run: null, artifact: null, sha256_deb: null }
-  cong_3: { duyet: false, ngay: null, ket_qua: null }
-  merge: { quyet_dinh: null, sha: null, ngay: null }
-  nghiem_thu: { quyet_dinh: null, ngay: null }
-  cap_nhat_sileo: { quyet_dinh: null, sha256_deb: null, pr: null, ngay: null }
-  phat_hanh: { quyet_dinh: null, ngay: null }
-  lich_su: []                   # { ngay, quyet_dinh, noi_dung }
+  cong_1: { duyet: false, ngay: null, ho_so: null, commit_co_so: null, quyen_cap: [] }
+  cong_2: { duyet: false, ngay: null, sha_nguon: null, ci_run: null, artifact: null, sha256_deb: null, can_cu_ra_soat: null, can_cu_tong_hop_bo: null }
+  cong_3: { duyet: false, ngay: null, sha256_deb: null, ket_qua: null }
+  merge: { quyet_dinh: null, sha: null, nhanh_dich: null, ngay: null }
+  nghiem_thu: { quyet_dinh: null, sha: null, ngay: null }
+  cap_nhat_sileo: { quyet_dinh: null, nguoi_thuc_hien: null, sha256_deb: null, pr: null, ngay: null }
+  phat_hanh: { quyet_dinh: null, sha: null, ngay: null }
+  lich_su: []                   # { ngay, quyet_dinh, doi_tuong: "<hồ sơ/SHA/artifact/PR>", noi_dung }
 
 khong_ap_dung: []               # vd: [{ muc: ci, ly_do: "nhiệm vụ chỉ sửa tài liệu" }]
 ---
@@ -96,9 +117,10 @@ khong_ap_dung: []               # vd: [{ muc: ci, ly_do: "nhiệm vụ chỉ s�
 - Chỉ khẳng định những gì đã kiểm.
 
 ## 8. Lịch sử rà soát theo SHA (Reviewer)
-| Vòng | SHA | # | file:dòng | Phân loại | Tác động | Bằng chứng / ca test thất bại | Developer trả lời | Hiệu lực |
-|---|---|---|---|---|---|---|---|---|
-|  |  |  |  | xác nhận / tiềm ẩn / giả định / ngoài phạm vi / hoãn | cản thử / cản nghiệm thu / theo dõi |  | đồng ý / một phần / không, kèm lý do | còn hiệu lực / cần đối chiếu lại |
+Bảng bắt đầu **rỗng**. Mỗi dòng tương ứng một phát hiện của một lượt rà **có thật**, gắn với SHA đầy đủ, người rà và báo cáo.
+
+| Lượt | SHA đầy đủ | Người rà / báo cáo | # | Mức độ | file:dòng | Phân loại | Tác động | Nguồn bằng chứng (trực tiếp / tiếp nhận từ …) | Cách kiểm chứng | Đề xuất sửa | Developer trả lời | Hiệu lực |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
 
 ## 9. Bất đồng (Bơ lưu riêng từng điểm, AGENTS.md 5.1)
 | Điểm | Claude | Codex | Bơ | Bằng chứng | Ảnh hưởng | Cần anh Đạt phân xử |
@@ -108,7 +130,10 @@ khong_ap_dung: []               # vd: [{ muc: ci, ly_do: "nhiệm vụ chỉ s�
 - Phân loại sau tối đa hai vòng: Đạt / Cần dữ liệu thiết bị / Hoãn / Chưa đạt an toàn.
 
 ## 11. Quyết định của chủ dự án
-- Cổng 1, cổng 2 (SHA nguồn, CI run, artifact, SHA-256), cổng 3.
-- Merge, nghiệm thu, cập nhật Sileo, phát hành: ghi riêng từng quyết định.
-- Thu hồi quyền.
+- Cổng 1: duyệt hồ sơ, commit cơ sở, quyền cấp.
+- Cổng 2: duyệt SHA nguồn, CI run, artifact, SHA-256; căn cứ là kết luận rà soát còn hiệu lực và tổng hợp của Bơ.
+- Cổng 3.
+- Merge, nghiệm thu, cập nhật Sileo, phát hành: ghi **riêng** từng quyết định, mỗi quyết định có **đối tượng cụ thể**.
+- Quyết định không kế thừa sang phiên bản khác khi chưa được xác nhận lại.
+- Thu hồi quyền khi nhiệm vụ kết thúc. Quyền không chuyển sang nhiệm vụ mới.
 ```

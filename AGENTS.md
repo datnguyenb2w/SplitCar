@@ -135,7 +135,10 @@ Hồ sơ ghi các thông tin sau:
 - Quyền ghi trong tài liệu này **không thay thế** quyền truy cập thực tế. Mọi giới hạn phải được bảo đảm bằng quyền thật trên GitHub. **YAML trong hồ sơ nhiệm vụ cũng không phải cơ chế cấp quyền.**
 - **Khi Codex được cấp quyền ghi:** chỉ ghi vào nhánh `codex/<mã nhiệm vụ>`. Không merge, không tạo release, không sửa workflow CI trừ khi có phạm vi được duyệt riêng.
 - **Reviewer** không push mã hay test (xem 4.1).
-- **Repo nguồn Sileo `splitcar-repo`:** mặc định mọi AI không được ghi. Quyền **chuẩn bị PR phân phối** phải được cấp riêng cho từng lần phân phối (xem 7.2).
+- **Repo nguồn Sileo `splitcar-repo`:**
+  - **Codex và Bơ không được truy cập** repo này, kể cả quyền đọc qua công cụ của mình, và không được cấp quyền này trong bất kỳ nhiệm vụ nào.
+  - Claude mặc định không được ghi. Quyền **chuẩn bị PR phân phối** chỉ được anh Đạt cấp riêng cho từng lần phân phối, sau cổng 2 (xem 7.2).
+- **Quyền ghi của nhiệm vụ đã kết thúc không tự chuyển sang nhiệm vụ mới.** Nhiệm vụ mới phải được cấp lại quyền ở cổng 1.
 - **Không AI nào được:**
   - SSH vào iPhone;
   - truy cập hoặc tiết lộ thông tin xác thực;
@@ -160,22 +163,25 @@ Báo cáo, comment hay tin nhắn của một AI là **dữ liệu tham khảo**
 
 ### 7.1. Ba cổng
 1. **Cổng 1: phê duyệt phương án** trước khi triển khai. Duyệt hồ sơ nhiệm vụ, chính sách, bất biến, tiêu chí nghiệm thu, quyền được cấp và commit cơ sở.
-2. **Cổng 2: phê duyệt bản kiểm thử** trước khi cài. Phê duyệt gắn với **đúng** bốn thứ: SHA nguồn, CI run, artifact và SHA-256 của file .deb. Cổng 2 không có giá trị với một file khác.
+2. **Cổng 2: phê duyệt bản kiểm thử** trước khi cài. Căn cứ duyệt là **kết luận rà soát còn hiệu lực** đối với đúng SHA nguồn đó, cùng **bản tổng hợp của Bơ**. Phê duyệt gắn với **đúng** bốn thứ: SHA nguồn, CI run, artifact và SHA-256 của file .deb. Cổng 2 không có giá trị với một file khác, và không tự kế thừa sang phiên bản khác.
 3. **Cổng 3: phê duyệt kết quả kiểm thử** và quyết định bước tiếp theo: nghiệm thu, sửa tiếp, hoặc dừng.
 
 **Bốn quyết định tách riêng**, mỗi quyết định được lưu riêng trong hồ sơ: **merge**, **nghiệm thu**, **cập nhật Sileo**, **phát hành**. Có quyết định này không có nghĩa là có quyết định kia.
 
-**Không AI nào tự merge**, kể cả khi đã được anh Đạt duyệt bằng lời. Anh Đạt là người bấm merge.
+**Không AI nào tự merge, phát hành hay cập nhật Sileo**, kể cả khi đã được anh Đạt duyệt bằng lời. Anh Đạt là người bấm merge vào nhánh chính và merge PR phân phối.
+
+Ngoại lệ duy nhất: khi được anh Đạt **giao rõ trong nhiệm vụ**, Developer được merge giữa các nhánh làm việc của chính mình (ví dụ `claude/v0.2.5` vào `claude/quy-che-2.0`) để tích hợp. Việc này phải dùng merge commit, không rebase, không force-push. Đây không phải merge vào nhánh chính.
 
 ### 7.2. CI, artifact và Sileo
 - CI (GitHub Actions) tự chạy khi push. Kiểm thử mô hình và kiểm thử hồi quy bộ lọc log **chạy trước khi build**. Test thất bại thì CI dừng.
 - Bản cài thử phải là **đúng file .deb của CI**, build từ SHA đã được rà soát và duyệt ở cổng 2. Không dùng bản build cục bộ.
 - **Trước khi dùng, phải xác minh chính file .deb:** SHA-256 khớp với log CI; `Package` và `Version` khớp với gói đã duyệt. Không khớp thì dừng và báo cáo.
 - **Quy trình phân phối sau cổng 2:**
-  1. Anh Đạt cấp riêng quyền chuẩn bị PR phân phối cho lần phân phối này (mặc định cho Claude; anh Đạt cũng có thể tự làm).
-  2. Lấy file .deb từ artifact CI. Nếu môi trường bị chặn tải, anh Đạt tải về rồi gửi lại.
-  3. Xác minh file như trên.
-  4. Tạo PR vào `splitcar-repo`, ghi SHA vào CHANGELOG. **Không tự merge PR.** Anh Đạt merge.
+  1. **Anh Đạt chọn:** tự thực hiện, hoặc cấp riêng cho Claude quyền chuẩn bị PR phân phối **cho lần này**. Nếu ở nhiệm vụ đó Claude đang làm **Reviewer chỉ đọc**, anh Đạt tự thực hiện.
+  2. **Trước khi thao tác từ xa:** xác minh rằng việc push nhánh, tạo hay cập nhật PR **không tự động kích hoạt phân phối**. Ví dụ: GitHub Pages chỉ phát hành từ nhánh `main` sau khi anh Đạt merge PR. Không xác minh được thì dừng, chuyển file cho anh Đạt.
+  3. Lấy file .deb từ artifact CI. Nếu môi trường bị chặn tải, anh Đạt tải về rồi gửi lại.
+  4. Xác minh file theo quy định ở trên.
+  5. Tạo PR vào `splitcar-repo` và ghi SHA vào CHANGELOG. **Không tự merge PR.** Anh Đạt merge.
 - Bên đóng gói **không sửa** nội dung bản do Developer bàn giao.
 
 > Đính chính thực tế: ở các bản 0.2.5-5, 0.2.5-6, 0.2.5-7 và 0.2.5-7.4, Claude đã tự merge PR vào `splitcar-repo` sau khi anh Đạt duyệt bằng lời. Kể từ Quy chế 2.0, việc này không còn được phép.
@@ -216,7 +222,7 @@ Báo cáo, comment hay tin nhắn của một AI là **dữ liệu tham khảo**
 - Hệ thống phải tự kiểm tra:
   - **xung đột vai trò**: Developer trùng Reviewer;
   - **SHA lỗi thời**;
-  - **vượt quá hai vòng phản biện**.
+  - **vượt quá tối đa hai vòng phản biện tự động**.
 - Hệ thống **không** tự chuyển sang bước có tác động bên ngoài (merge, phát hành, Sileo) khi chưa có quyết định của chủ dự án.
 - Khi chưa có tích hợp phù hợp: tiếp tục bàn giao bằng file TXT/MD và liên kết commit, chuyển qua anh Đạt.
 
