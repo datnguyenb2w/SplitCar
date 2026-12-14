@@ -567,3 +567,7 @@ Quy chế 2.0 được chủ dự án phê duyệt và có hiệu lực từ 14/
 - Thêm `.github/pull_request_template.md`.
 - **Không đổi:** vai trò, quyền hạn, ba cổng, giới hạn hai vòng phản biện, workflow CI (mục 6.6.4 giải thích vì sao không thêm điều kiện chạy khi mở PR).
 - **Không áp dụng:** kiểm tra độ nhạy, mã SC, thử thiết bị, vì đây là thay đổi chỉ về tài liệu. CI vẫn tự chạy khi push, nhưng không có thay đổi mã.
+- **Bổ sung lúc 19:41 theo chỉ đạo của anh Đạt ("sau này em merge luôn cho anh"):**
+  - Sửa mục 7.1: Claude được ủy quyền bấm merge, kèm 4 điều kiện bắt buộc: đã duyệt đúng cổng; ghi quyết định lên PR trước khi merge; SHA và hash khớp; CI đạt và không còn yêu cầu sửa.
+  - Codex và Bơ vẫn không merge.
+  - Bảng ở 6.6.2 và câu về PR draft ở 6.6.1 sửa theo cho khớp.

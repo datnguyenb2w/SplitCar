@@ -1,4 +1,4 @@
-<!-- Mẫu theo AGENTS.md mục 6.6.3. PR luôn mở ở dạng draft. Chỉ anh Đạt chuyển sang Ready, merge hoặc đóng PR. -->
+<!-- Mẫu theo AGENTS.md mục 6.6.3. PR mã nguồn mở ở dạng draft. Merge do anh Đạt, hoặc Claude theo ủy quyền và điều kiện ở AGENTS.md 7.1. -->
 
 ## Nhận diện
 - **Nhiệm vụ:** NV-xxxxxxxx-xx
@@ -38,7 +38,7 @@
 - [ ] Cổng 2: bản kiểm thử (SHA nguồn + CI run + artifact + SHA-256 của .deb)
 - [ ] Cổng 3: kết quả thử trên xe
 
-Merge, nghiệm thu, cập nhật Sileo và phát hành là bốn quyết định riêng của anh Đạt (AGENTS.md 7.1).
+Merge, nghiệm thu, cập nhật Sileo và phát hành là bốn quyết định riêng của anh Đạt. Claude chỉ bấm merge theo ủy quyền và đủ điều kiện ở AGENTS.md 7.1.
 
 ---
 Dòng đầu của mỗi bình luận rà soát:
