@@ -2,6 +2,8 @@
 #import "SCSplitWindow.h"
 #import "SCAppPicker.h"
 #import <time.h>
+#import "SCBubbleGeometry.h"
+#import <math.h>
 
 static SCSplitWindow *gShared = nil;
 static NSUInteger gWindowSeq = 0; // SC-039.3: danh so cua so de dem tao / teardown / dealloc
@@ -156,6 +158,12 @@ typedef NS_ENUM(NSInteger, SCSide) { SCSideLeft = 0, SCSideRight = 1 };
 @property (nonatomic, strong) NSUserDefaults *prefs;
 @property (nonatomic) CGRect fullFrame;
 @property (nonatomic) CGPoint bubbleOrigin;
+@property (nonatomic) SCBubbleSource bubbleSource;
+@property (nonatomic) CGFloat bubbleScale;
+@property (nonatomic) CGPoint bubbleInput;
+@property (nonatomic) CGPoint panOrigin;
+@property (nonatomic) CGPoint panStart;
+@property (nonatomic) BOOL panActive;
 @property (nonatomic) BOOL expanded;
 // SC-039: giu STRONG de so sanh duoc voi note.object khi iOS bao ngat (weak co the da ve nil)
 @property (nonatomic, strong) UIScreen *carScreen;
@@ -224,6 +232,109 @@ typedef NS_ENUM(NSInteger, SCSide) { SCSideLeft = 0, SCSideRight = 1 };
     }
 }
 
+// SC-039.4: input/local are relative to fullFrame; target/actual are screen points.
+static SCBubbleRect SCGeometryRect(CGRect r)
+{
+    return {r.origin.x, r.origin.y, r.size.width, r.size.height};
+}
+
+static BOOL SCStoredCoordinate(id value)
+{
+    return [value isKindOfClass:[NSNumber class]] &&
+        CFGetTypeID((__bridge CFTypeRef)value) != CFBooleanGetTypeID();
+}
+
+- (void)readBubblePosition
+{
+    self.bubbleSource = SCBubbleDefault;
+    @try {
+        id raw = [self.prefs objectForKey:@"bubbleOrigin"];
+        if (!raw) return;
+        if ([raw isKindOfClass:[NSArray class]] && [raw count] == 2 &&
+            SCStoredCoordinate(raw[0]) && SCStoredCoordinate(raw[1])) {
+            self.bubbleOrigin = CGPointMake([raw[0] doubleValue], [raw[1] doubleValue]);
+            self.bubbleSource = SCBubbleSaved;
+            return;
+        }
+    } @catch (NSException *e) {}
+    SCLog(@"[frame] #%lu invalid preference -> default", (unsigned long)self.windowID);
+}
+
+// Only accept a known identity mapping. Do not guess on a rotated or displaced scene.
+- (BOOL)bubbleDisplayValid:(CGFloat)scale
+{
+    UIScreen *screen = self.carScreen;
+    UIWindow *w = self.window;
+    if (!screen || w.screen != screen || !isfinite(scale) || scale <= 0 ||
+        screen.scale != scale || !CGAffineTransformIsIdentity(w.transform)) return NO;
+    id<UICoordinateSpace> space = screen.coordinateSpace;
+    if (!space) return NO;
+    CGRect bounds = space.bounds;
+    if (!isfinite(bounds.origin.x) || !isfinite(bounds.origin.y) ||
+        !isfinite(bounds.size.width) || !isfinite(bounds.size.height) ||
+        CGRectIsEmpty(bounds) || !CGRectContainsRect(bounds, self.fullFrame)) return NO;
+    UIWindowScene *scene = w.windowScene;
+    if (!scene) return YES; // UIWindow.screen fallback
+    id<UICoordinateSpace> from = scene.coordinateSpace;
+    if (scene.screen != screen || !from || !CGRectContainsRect(from.bounds, self.fullFrame)) return NO;
+    CGPoint p = self.fullFrame.origin;
+    CGPoint x = CGPointMake(p.x + 56, p.y), y = CGPointMake(p.x, p.y + 56);
+    return CGPointEqualToPoint([from convertPoint:p toCoordinateSpace:space], p) &&
+           CGPointEqualToPoint([from convertPoint:x toCoordinateSpace:space], x) &&
+           CGPointEqualToPoint([from convertPoint:y toCoordinateSpace:space], y);
+}
+
+- (BOOL)placeBubble:(CGPoint)input source:(SCBubbleSource)source
+              phase:(NSString *)phase report:(BOOL)report
+{
+    SCBubblePlacement out = {};
+    CGFloat scale = NAN;
+    CGRect target = CGRectNull, actual = CGRectNull;
+    NSString *reason = @"display";
+    BOOL ok = NO;
+    @try {
+        scale = self.carScreen.scale;
+        if (![self bubbleDisplayValid:scale]) return NO;
+        reason = @"geometry";
+        SCBubblePoint local = {input.x, input.y};
+        if (!SCBubblePlace(SCGeometryRect(self.fullFrame), scale, local, source, &out)) return NO;
+        if (source == SCBubbleDefault)
+            input = CGPointMake(out.requested.x, out.requested.y);
+        target = CGRectMake(out.frame.x, out.frame.y, out.frame.width, out.frame.height);
+        if (!CGRectContainsRect(self.fullFrame, target)) return NO;
+        reason = @"setter/readback";
+        self.window.frame = target;
+        actual = self.window.frame;
+        reason = @"frame";
+        if (!CGRectEqualToRect(actual, target) ||
+            !SCBubbleMatches(out.frame, SCGeometryRect(actual))) return NO;
+        reason = @"display/root";
+        if (![self bubbleDisplayValid:scale] || !self.rootView.hidden ||
+            (source == SCBubbleDrag && self.window.hidden)) return NO;
+        self.collapsedFrame = target;
+        self.bubbleScale = scale;
+        self.bubbleInput = input;
+        self.bubbleOrigin = CGPointMake(out.local.x, out.local.y);
+        self.bubbleSource = out.source;
+        ok = YES;
+        return YES;
+    } @finally {
+        if (report || !ok) {
+            @try {
+                NSString *src = source == SCBubbleDrag ? @"drag" :
+                    (source == SCBubbleSaved ? @"saved" : @"default");
+                SCLog(@"[frame] #%lu %@ %@ s=%.17g base=(%.17g,%.17g) input=(%.17g,%.17g) default=%d local=(%.17g,%.17g) target=(%.17g,%.17g,%.17g,%.17g) actual=(%.17g,%.17g,%.17g,%.17g) %@",
+                      (unsigned long)self.windowID, phase, src, scale,
+                      self.fullFrame.origin.x, self.fullFrame.origin.y, input.x, input.y,
+                      out.source == SCBubbleDefault, out.local.x, out.local.y,
+                      target.origin.x, target.origin.y, target.size.width, target.size.height,
+                      actual.origin.x, actual.origin.y, actual.size.width, actual.size.height,
+                      ok ? @"OK" : reason);
+            } @catch (NSException *e) {}
+        }
+    }
+}
+
 // 0.2.5-7.4 (Codex 04 / Bo): hien cua so roi KIEM TRA LAI: dang hien, rootView an, khung dung 56x56 o vi tri bong bong.
 // Khong dat -> an co kiem tra, danh dau lop phu khong an toan, khong cong bo.
 - (BOOL)publish
@@ -237,8 +348,22 @@ typedef NS_ENUM(NSInteger, SCSide) { SCSideLeft = 0, SCSideRight = 1 };
         return NO;
     }
     BOOL ok = NO;
-    @try { ok = !self.window.hidden && self.rootView.hidden && CGRectEqualToRect(self.window.frame, self.collapsedFrame); }
-    @catch (NSException *e) { ok = NO; }
+    @try {
+        CGRect actual = self.window.frame;
+        CGRect target = self.collapsedFrame;
+        BOOL visible = !self.window.hidden, rootHidden = self.rootView.hidden;
+        BOOL display = [self bubbleDisplayValid:self.bubbleScale];
+        ok = visible && rootHidden && display && CGRectEqualToRect(actual, target) &&
+             SCBubbleMatches(SCGeometryRect(target), SCGeometryRect(actual));
+        NSString *src = self.bubbleSource == SCBubbleDefault ? @"default" :
+            (self.bubbleSource == SCBubbleDrag ? @"drag" : @"saved");
+        SCLog(@"[frame] #%lu publish %@ s=%.17g input=(%.17g,%.17g) local=(%.17g,%.17g) target=(%.17g,%.17g,56,56) actual=(%.17g,%.17g,%.17g,%.17g) visible=%d rootHidden=%d display=%d ok=%d",
+              (unsigned long)self.windowID, src, self.bubbleScale,
+              self.bubbleInput.x, self.bubbleInput.y, self.bubbleOrigin.x, self.bubbleOrigin.y,
+              target.origin.x, target.origin.y,
+              actual.origin.x, actual.origin.y, actual.size.width, actual.size.height,
+              visible, rootHidden, display, ok);
+    } @catch (NSException *e) { ok = NO; }
     if (!ok)
     {
         SCLog(@"[window] #%lu sau khi hien KHONG dung trang thai thu gon", (unsigned long)self.windowID);
@@ -563,11 +688,7 @@ static void SCLogSteps(NSUInteger wid, const char *what, const SCStep *steps, in
     [self.bubble addGestureRecognizer:pan];
     [self.window addSubview:self.bubble];
 
-    NSArray *savedOrigin = [self.prefs arrayForKey:@"bubbleOrigin"];
-    if (savedOrigin.count == 2)
-        self.bubbleOrigin = CGPointMake([savedOrigin[0] doubleValue], [savedOrigin[1] doubleValue]);
-    else
-        self.bubbleOrigin = CGPointMake(full.size.width - 70, full.size.height - 70);
+    [self readBubblePosition];
 
     self.toast = [[UILabel alloc] initWithFrame:CGRectZero];
     self.toast.numberOfLines = 0;
@@ -684,11 +805,9 @@ static void SCLogSteps(NSUInteger wid, const char *what, const SCStep *steps, in
     @catch (NSException *e) { steps[3].status = SCStepThrew; }
     @try
     {
-        // Thu cua so lai bang bong bong -> cham ra ngoai se toi giao dien CarPlay goc
-        CGRect target = CGRectMake(self.fullFrame.origin.x + self.bubbleOrigin.x, self.fullFrame.origin.y + self.bubbleOrigin.y, 56, 56);
-        self.collapsedFrame = target;
-        self.window.frame = target;
-        steps[4].status = CGRectEqualToRect(self.window.frame, target) ? SCStepVerified : SCStepUnverified;
+        self.panActive = NO;
+        steps[4].status = [self placeBubble:self.bubbleOrigin source:self.bubbleSource
+                                      phase:@"collapse" report:YES] ? SCStepVerified : SCStepUnverified;
     }
     @catch (NSException *e) { steps[4].status = SCStepThrew; }
     @try
@@ -716,21 +835,47 @@ static void SCLogSteps(NSUInteger wid, const char *what, const SCStep *steps, in
 
 - (void)handleBubblePan:(UIPanGestureRecognizer *)pan
 {
-    // Toa do co dinh tren man hinh xe (cua so dang di chuyen nen khong dung toa do cua so)
-    CGPoint inWindow = [pan locationInView:self.window];
-    CGPoint p = CGPointMake(inWindow.x + self.window.frame.origin.x, inWindow.y + self.window.frame.origin.y);
-    static CGPoint start, startOrigin;
-    if (pan.state == UIGestureRecognizerStateBegan) { start = p; startOrigin = self.bubbleOrigin; return; }
-
-    CGRect f = self.window.frame;
-    f.origin.x = MAX(0, MIN(self.fullFrame.size.width - 56, startOrigin.x + p.x - start.x));
-    f.origin.y = MAX(0, MIN(self.fullFrame.size.height - 56, startOrigin.y + p.y - start.y));
-    self.window.frame = f;
-    if (pan.state == UIGestureRecognizerStateEnded || pan.state == UIGestureRecognizerStateCancelled)
-    {
-        self.bubbleOrigin = f.origin;
-        [self.prefs setObject:@[@(f.origin.x), @(f.origin.y)] forKey:@"bubbleOrigin"];
+    if (self != gShared || self.expanded || gOverlayUnsafe) return;
+    @try {
+        UIGestureRecognizerState state = pan.state;
+        if (![self bubbleDisplayValid:self.bubbleScale]) {
+            self.panActive = NO;
+            [self hideVerified:@"drag display"];
+            SCMarkOverlayUnsafe(@"drag display");
+            return;
+        }
+        if (state == UIGestureRecognizerStateBegan) {
+            self.panActive = YES;
+            self.panOrigin = self.bubbleOrigin;
+            self.panStart = [self.window convertPoint:[pan locationInView:self.window]
+                                    toCoordinateSpace:self.carScreen.coordinateSpace];
+            return;
+        }
+        if (!self.panActive) return;
+        BOOL ended = state == UIGestureRecognizerStateEnded;
+        BOOL cancelled = state == UIGestureRecognizerStateCancelled || state == UIGestureRecognizerStateFailed;
+        if (ended || cancelled) self.panActive = NO;
+        CGPoint input = self.panOrigin;
+        if (!cancelled) {
+            CGPoint p = [self.window convertPoint:[pan locationInView:self.window]
+                                toCoordinateSpace:self.carScreen.coordinateSpace];
+            input.x += p.x - self.panStart.x;
+            input.y += p.y - self.panStart.y;
+        }
+        if ([self placeBubble:input source:SCBubbleDrag phase:@"drag" report:(ended || cancelled)]) {
+            if (ended) {
+                CGPoint pos = self.bubbleOrigin;
+                @try { [self.prefs setObject:@[@(pos.x), @(pos.y)] forKey:@"bubbleOrigin"]; }
+                @catch (NSException *e) { SCLog(@"[frame] save failed"); }
+            }
+            return;
+        }
+    } @catch (NSException *e) {
+        SCLog(@"[frame] #%lu drag exception", (unsigned long)self.windowID);
     }
+    self.panActive = NO;
+    [self hideVerified:@"keo khong dat"];
+    SCMarkOverlayUnsafe(@"keo khong xac minh duoc");
 }
 
 #pragma mark - Slots
