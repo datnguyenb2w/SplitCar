@@ -116,6 +116,7 @@ Rà soát độc lập giữa Claude và Codex **giữ nguyên**. Ở mọi mứ
 - Duet không gọi được Codex hay Bơ (ứng dụng của OpenAI). Anh Đạt vẫn nhắn một câu để gọi họ.
 - Duet dùng chung hạn mức gói Claude của anh Đạt.
 - Mọi AI cùng hiện dưới tài khoản GitHub của anh Đạt, nên danh tính chỉ dựa vào dòng nhận diện.
+- **Duet dùng chung kết nối GitHub với Claude**, nên có quyền kỹ thuật vào cả `SplitCar` lẫn `splitcar-repo` (anh Đạt xác nhận lúc 23:16 ngày 14/12/2026). Lệnh cấm Duet đụng vào `splitcar-repo`, cấm push và cấm merge **chỉ được bảo đảm bằng quy chế**. Phía ChatGPT (Bơ) đã được anh Đạt giới hạn quyền trên GitHub.
 
 **Đo lường:** Bơ ghi riêng các quyết định do Duet đưa ra, những lần anh Đạt phải sửa lại quyết định của Duet, và hành động vượt quyền nếu có.
 

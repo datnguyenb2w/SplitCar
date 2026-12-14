@@ -614,3 +614,4 @@ Quy chế 2.0 được chủ dự án phê duyệt và có hiệu lực từ 14/
   - Ghi rõ giới hạn đã biết và cách đo lường.
 - **Mục 9:** ghi ngoại lệ đang thử nghiệm cho Duet.
 - **Không đổi:** vai trò Claude, Codex, Bơ; ba cổng; ủy quyền merge ở mục 7.1; mã nguồn.
+- **Bổ sung 23:16:** ghi rõ Duet dùng chung kết nối GitHub với Claude, nên giới hạn của Duet chỉ được bảo đảm bằng quy chế. Phía ChatGPT đã được anh Đạt giới hạn quyền.
