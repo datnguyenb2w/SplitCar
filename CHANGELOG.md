@@ -470,3 +470,13 @@ Chưa có.
 - Claude đã đối chiếu SHA-256 `0dbc8537068087311ddedff9bf83bfb68b43c4d8dacfb7ae9c4dadd6f6dde183`: khớp với log CI.
 - Nguồn Sileo `splitcar-repo` được cập nhật qua PR #5 (thay bản 0.2.5-6).
 - Thứ tự thử: T1 trước; T4 chỉ làm khi Bơ đánh giá T1 đạt. Chưa thử T3a và T5.
+- **Kết quả T1 (14/12/2026, xe đỗ): ĐẠT.**
+  - Log `splitcar-20261214-074742-12127.log`:
+    - Lần khởi động không có xe: không tạo cửa sổ.
+    - Thông báo kết nối có object: tạo cửa sổ #1 trên đúng màn hình 640×240.
+    - Dòng `san sang ... da kiem tra SAU KHI HIEN` xuất hiện.
+    - 24 lần bấm đều bị từ chối, chia đôi vẫn khoá.
+    - Không có lỗi lớp phủ hay teardown. Chỉ một PID, không crash.
+  - 4 ảnh trên xe: CarPlay gốc thao tác bình thường; bong bóng nhỏ, kéo đi được, màu trắng.
+  - Dò khô SC-038 không thu được mẫu: không xác định được app phía trước, và `-[SBApplication isRunning]` không có trên iOS 16.7.10. Phần kiểm tra chữ ký đã chặn lời gọi này. Chưa sửa.
+  - Chờ Bơ duyệt T4.
