@@ -480,6 +480,12 @@ Chưa có.
   - 4 ảnh trên xe: CarPlay gốc thao tác bình thường; bong bóng nhỏ, kéo đi được, màu trắng.
   - Dò khô SC-038 không thu được mẫu: không xác định được app phía trước, và `-[SBApplication isRunning]` không có trên iOS 16.7.10. Phần kiểm tra chữ ký đã chặn lời gọi này. Chưa sửa.
   - Chờ Bơ duyệt T4.
+- **Kết quả T4 (14/12/2026, xe đỗ): KHÔNG ĐẠT về chức năng, ĐẠT về an toàn.** Chi tiết trong báo cáo `ket-qua-T4-v0.2.5-7.4` của Claude. Nguồn dữ liệu: log PID 12127 và video IMG_1750. Các nhận định dưới đây là **phân tích của Claude, chưa được Codex hay Bơ xác minh độc lập**.
+  - Bong bóng chỉ hiện ở lần cắm đầu tiên.
+  - Cửa sổ #3 báo `khung 56 CHUA DAT`, xảy ra ngay sau khi người dùng kéo bong bóng. Cờ `gOverlayUnsafe` được bật và chặn bong bóng tới lần respring sau. Nghi do `bubbleOrigin` mang số lẻ, trong khi bước kiểm tra so frame tuyệt đối. Log chưa ghi frame mục tiêu và frame thực tế.
+  - CarPlay gốc hoạt động bình thường trong suốt bài thử. Không crash.
+  - **Phát hiện:** khi còn cửa sổ SplitCar trên màn hình xe, rút cáp **không** sinh thông báo ngắt. Thông báo chỉ đến sau khi cửa sổ bị gỡ. Khi không có cửa sổ, thông báo ngắt đến ngay. Cả 13 thông báo ngắt đều có object. Mỗi lần cắm lại, iOS tạo một UIScreen mới.
+  - Chờ Bơ chốt phạm vi sửa.
 
 ## Tài liệu (Claude, 14/12/2026): áp dụng Quy chế phân công 2.0
 Quy chế 2.0 được chủ dự án phê duyệt và có hiệu lực từ 14/12/2026.
@@ -520,5 +526,25 @@ Quy chế 2.0 được chủ dự án phê duyệt và có hiệu lực từ 14/
 - Tách thành ba phần: `cong_viec`, `ky_thuat`, `chu_du_an`.
 
 **`docs/de-xuat/DX-001-...`**: file mới.
+
+**Hoàn thiện cuối, sau hai vòng phản biện tự động** (Codex vòng 2 tại `0d79796`, Bơ tổng hợp, chủ dự án duyệt phạm vi):
+- `AGENTS.md`:
+  - Ghi lại đầy đủ quy định **Codex và Bơ không được truy cập `splitcar-repo`**.
+  - Cổng 2 phải căn cứ vào kết luận rà soát còn hiệu lực và bản tổng hợp của Bơ.
+  - Quy trình phân phối:
+    - anh Đạt tự thực hiện, hoặc cấp riêng cho Claude từng lần;
+    - nếu Claude đang làm Reviewer thì anh Đạt tự thực hiện;
+    - phải xác minh việc push hoặc tạo PR không tự kích hoạt phân phối.
+  - Không AI nào tự merge, phát hành hay cập nhật Sileo.
+  - Ngoại lệ: được merge giữa các nhánh làm việc của chính mình khi nhiệm vụ giao rõ.
+  - Quyền của nhiệm vụ đã kết thúc không tự chuyển sang nhiệm vụ mới.
+  - Thống nhất cụm từ "tối đa hai vòng phản biện tự động".
+- `docs/HO-SO-NHIEM-VU.md`:
+  - Lịch sử rà soát khởi tạo rỗng.
+  - Mỗi kết luận gắn với SHA đầy đủ, người rà, lượt rà và báo cáo.
+  - Thêm các trường: mức độ nghiêm trọng, nguồn bằng chứng (trực tiếp hay tiếp nhận), cách kiểm chứng, đề xuất sửa.
+  - Mỗi quyết định của chủ dự án tham chiếu đúng đối tượng được duyệt và không kế thừa sang phiên bản khác.
+- Tích hợp: merge `claude/v0.2.5` (`6503147`) vào `claude/quy-che-2.0` bằng merge commit. Không rebase, không force-push. Cơ sở chung là `4c8b96c`.
+- `DX-001` giữ nguyên.
 
 **Không cấp quyền ghi mới.** T4 giữ nguyên phân công.
