@@ -80,6 +80,45 @@ Ngoài các điểm này, anh Đạt chỉ cần nhắn một câu để gọi A
 
 Đây là phần thay anh Đạt soi chi tiết, nên **không được rút gọn để chạy cho nhanh**.
 
+### 2.4. Thử nghiệm Claude Duet làm trợ lý duyệt (từ 14/12/2026)
+
+Anh Đạt quyết định lúc 23:04 ngày 14/12/2026: thử giao cho **Claude Duet** (ứng dụng Claude chạy nền của Anthropic) theo dõi việc và duyệt **một phần** thay anh, theo mức rủi ro. Thời gian thử: hết NV-20261214-02 và một nhiệm vụ tiếp theo. Sau đó anh Đạt quyết định giữ, sửa hay bỏ. Anh Đạt có thể **thu hồi bất cứ lúc nào** bằng một câu.
+
+**Duet ĐƯỢC duyệt thay anh Đạt (mức 1):**
+- PR **chỉ sửa tài liệu**: không đụng `src/`, `tests/`, `control`, `Makefile`, `.github/workflows`, `*.plist`.
+- **Cổng 1** của nhiệm vụ **chỉ chẩn đoán, không đổi hành vi**, khi hồ sơ đã có tình huống đối chứng của Reviewer và tờ trình của Bơ.
+
+Duet ghi quyết định lên PR hoặc Issue bằng dòng nhận diện có chữ `[Duet]`, ví dụ `[NV-…] [Cổng 1] [Head …] [Quyết định] [Duet]`. Mỗi quyết định nêu đúng đối tượng (repo, PR/Issue, Head SHA) và **báo lại anh Đạt** trong cùng ngày.
+
+**Duet KHÔNG được duyệt; vẫn chỉ anh Đạt (mức 2):**
+- cổng 1 của nhiệm vụ đổi hành vi tweak;
+- **cổng 2** (cài lên iPhone) và **cổng 3** (nghiệm thu);
+- mọi quyết định **merge** PR mã nguồn, mọi **PR phân phối và cập nhật Sileo**, phát hành;
+- mở rộng phạm vi, cấp hoặc thu hồi quyền, thay đổi tiêu chí nghiệm thu;
+- mọi việc chạm tới cơ chế an toàn (mục 3 điểm 4).
+
+Với mức 2, Duet chỉ được **soạn sẵn tờ trình** dài tối đa một màn hình, kèm câu hỏi có/không, để anh Đạt bấm.
+
+**Duet được làm (không phải duyệt):**
+- theo dõi PR và Issue, nhắc anh Đạt khi đến lượt anh duyệt, thử xe hoặc gửi log;
+- tóm tắt kết luận của Codex và Bơ cho anh Đạt;
+- để lại bình luận trên PR hoặc Issue: nhắc việc, chuyển lời anh Đạt, hỏi làm rõ.
+
+**Duet KHÔNG được:**
+- push mã, merge, sửa Settings, đụng `splitcar-repo`;
+- tự suy ra anh Đạt đồng ý;
+- duyệt việc do chính mình đề xuất;
+- thay Reviewer.
+
+Rà soát độc lập giữa Claude và Codex **giữ nguyên**. Ở mọi mức, Duet không phải Reviewer.
+
+**Giới hạn đã biết:**
+- Duet không gọi được Codex hay Bơ (ứng dụng của OpenAI). Anh Đạt vẫn nhắn một câu để gọi họ.
+- Duet dùng chung hạn mức gói Claude của anh Đạt.
+- Mọi AI cùng hiện dưới tài khoản GitHub của anh Đạt, nên danh tính chỉ dựa vào dòng nhận diện.
+
+**Đo lường:** Bơ ghi riêng các quyết định do Duet đưa ra, những lần anh Đạt phải sửa lại quyết định của Duet, và hành động vượt quyền nếu có.
+
 ## 3. Nguyên tắc phát triển (Điều 3)
 1. **Chốt trước, viết code sau.** Chính sách, bất biến và tiêu chí nghiệm thu phải ghi vào hồ sơ nhiệm vụ và được duyệt ở cổng 1 trước khi viết code.
 2. **Xử lý nguyên nhân gốc.** Không vá từng ca riêng lẻ, không sửa chỉ để test chuyển sang PASS.
@@ -340,6 +379,7 @@ Thiếu một điều kiện thì **không merge**, báo lại anh Đạt. Ủy 
 > - Kênh trao đổi chính thức là GitHub Pull Request (mục 6.6).
 > - Các báo cáo kiến trúc cũ trong Project chỉ còn là lịch sử.
 > - Không xây dựng lại hệ thống tự động gọi AI nếu chưa có quyết định mới của anh Đạt, kèm hồ sơ cổng 1.
+> - **Ngoại lệ đang thử nghiệm:** Claude Duet làm trợ lý theo dõi và duyệt mức 1 theo mục 2.4. Đây không phải hệ thống tự gọi AI khác.
 > - Bàn giao bằng file TXT/MD qua anh Đạt chỉ dùng khi chưa thể push, ví dụ bản sửa cục bộ chưa được cấp quyền ghi.
 
 ## 10. Quy tắc viết code

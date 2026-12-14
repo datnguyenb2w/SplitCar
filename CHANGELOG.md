@@ -604,3 +604,13 @@ Quy chế 2.0 được chủ dự án phê duyệt và có hiệu lực từ 14/
   5. **P2:** checklist 4.2 thêm kết quả "chưa xác minh". Mục 5 yêu cầu kiểm tra cả khả dụng lẫn chữ ký, nêu rõ `@try` không bảo đảm ABI. Mục 3 thêm callback đến sau teardown.
   6. **P3:** bỏ Control Center khỏi nơi lưu hồ sơ ở mục 6.1.
   - Không thêm cổng. Không đổi mã tweak hay workflow. Không nới bảo vệ an toàn.
+
+## Tài liệu: thử nghiệm Claude Duet làm trợ lý duyệt (Claude, 14/12/2026)
+- **Lý do:** anh Đạt muốn giảm việc phải tự duyệt và chuyển lời. Anh duyệt áp dụng thử lúc 23:04 ngày 14/12/2026, theo mô hình chia mức rủi ro do Claude đề xuất.
+- **AGENTS.md mục 2.4 (mới):**
+  - Duet được duyệt **mức 1**: PR chỉ sửa tài liệu, và cổng 1 của nhiệm vụ chỉ chẩn đoán.
+  - **Mức 2 vẫn chỉ anh Đạt:** cổng 2, cổng 3, merge mã nguồn, Sileo, phát hành, an toàn, quyền, phạm vi.
+  - Duet theo dõi, nhắc việc, tóm tắt. Không push, không merge, không làm Reviewer.
+  - Ghi rõ giới hạn đã biết và cách đo lường.
+- **Mục 9:** ghi ngoại lệ đang thử nghiệm cho Duet.
+- **Không đổi:** vai trò Claude, Codex, Bơ; ba cổng; ủy quyền merge ở mục 7.1; mã nguồn.
