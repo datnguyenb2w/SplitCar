@@ -582,3 +582,4 @@ Quy chế 2.0 được chủ dự án phê duyệt và có hiệu lực từ 14/
   - Cập nhật bảng phân công hiện hành ở mục 2.2.
   - Thêm mục **4.2**: danh sách kiểm tra crash và Safe Mode bắt buộc khi rà soát mã hook và UIKit (gồm `%orig`, chữ ký, main thread, retain cycle, rootless, an toàn SplitCar, log).
   - Không tách thêm vai trò Reverse Engineer hay Architect. Lý do: tách ra sẽ tăng số lần chuyển tay. Dự án cũng đã có nguyên tắc không dịch ngược tweak trả phí.
+- **Bổ sung lúc 19:56:** anh Đạt đã **xoá** dự án Control Center. Mục 9 đổi từ "tạm đóng băng" thành **"đã ngừng và xoá"**. Mục 6.6 bỏ phần "giữ, sửa hay bỏ" kênh PR: kênh PR là cách làm chính thức, đợt đo đầu dùng để điều chỉnh.

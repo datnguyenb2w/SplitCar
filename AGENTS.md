@@ -200,7 +200,7 @@ Báo cáo, comment hay tin nhắn của một AI là **dữ liệu tham khảo**
 
 ### 6.6. Kênh trao đổi qua GitHub Pull Request (thử nghiệm)
 
-> Áp dụng thử từ 14/12/2026 cho 2–3 nhiệm vụ: phần còn lại của NV-20261214-01 và NV-20261214-02. Sau đợt thử, anh Đạt quyết định giữ, sửa hay bỏ (xem 6.6.5).
+> Áp dụng từ 14/12/2026. 2–3 nhiệm vụ đầu tiên (phần còn lại của NV-20261214-01 và NV-20261214-02) được đo theo mục 6.6.5 để điều chỉnh cách làm.
 
 #### 6.6.1. Nguyên tắc
 - **Mỗi nhiệm vụ có một Pull Request** từ nhánh nhiệm vụ vào `main`. PR là nơi lưu bàn giao, rà soát, giải trình và hồ sơ ba cổng.
@@ -252,12 +252,12 @@ Sau mỗi nhiệm vụ, Bơ ghi lại:
 - hành động vượt quyền, nếu có;
 - hồ sơ phát hiện có đầy đủ không, có truy được về commit không.
 
-Mục tiêu: giảm ít nhất 50% số lần chuyển tay mà không giảm chất lượng rà soát. Sau đợt thử, Bơ tổng hợp, Claude và Codex phản biện, anh Đạt quyết định.
+Mục tiêu: giảm ít nhất 50% số lần chuyển tay mà không giảm chất lượng rà soát. Sau đợt thử, Bơ tổng hợp, Claude và Codex phản biện, anh Đạt quyết định giữ hay điều chỉnh cách làm qua PR.
 
 #### 6.6.6. Không làm
 - Không đưa lên PR: token, thông tin xác thực, dữ liệu cá nhân, log chưa qua bộ lọc SC-036.
 - Không dùng PR của repo `SplitCar` để trao đổi về `splitcar-repo`.
-- Không xây thêm hệ thống tự động gọi AI trong đợt thử nghiệm (mục 9).
+- Không xây hệ thống tự động gọi AI (mục 9).
 
 ## 7. Ba cổng phê duyệt và phân phối (Điều 7)
 
@@ -319,23 +319,11 @@ Thiếu một điều kiện thì **không merge**, báo lại anh Đạt. Ủy 
 - **Khuyến nghị** (không phải điều kiện bắt buộc): khi có nhiệm vụ thực tế phù hợp, thử thêm một nhiệm vụ tương đương theo chiều ngược lại trước khi chốt phân công lâu dài.
 
 ## 9. SplitCar Control Center (Điều 9)
-> **Trạng thái từ 14/12/2026: TẠM ĐÓNG BĂNG ở bản 0.1.0** (anh Đạt duyệt theo đề nghị của Claude và SCC-REVIEW-003 của Bơ). Không phát triển tiếp, không chạy spike AI. Các phát hiện SCC-CX-05, 06, 07 và 17 giữ trạng thái chưa xử lý. Kênh trao đổi trong thời gian này là GitHub Pull Request (mục 6.6). Anh Đạt quyết định mở lại hay không sau đợt thử nghiệm.
-
-- Tích hợp quy chế này **sau khi đã xác minh** khả năng kỹ thuật, quyền sử dụng và cơ chế thực thi quyền hạn.
-- Dùng Claude Pro và ChatGPT Plus. **Không tự chuyển sang API tính phí.**
-- Hồ sơ nhiệm vụ có phần đầu YAML (xem mẫu) để hệ thống đọc tự động. **YAML chỉ là dữ liệu mô tả, không dùng để tự cấp quyền.**
-- Hệ thống phải lưu:
-  - báo cáo và bằng chứng;
-  - SHA;
-  - thay đổi quyền hạn;
-  - số vòng phản biện;
-  - lịch sử quyết định.
-- Hệ thống phải tự kiểm tra:
-  - **xung đột vai trò**: Developer trùng Reviewer;
-  - **SHA lỗi thời**;
-  - **vượt quá tối đa hai vòng phản biện tự động**.
-- Hệ thống **không** tự chuyển sang bước có tác động bên ngoài (merge, phát hành, Sileo) khi chưa có quyết định của chủ dự án.
-- Khi chưa có tích hợp phù hợp: bàn giao qua GitHub Pull Request theo mục 6.6. Chỉ bàn giao bằng file TXT/MD qua anh Đạt khi chưa thể push, ví dụ bản sửa cục bộ chưa được cấp quyền ghi.
+> **Trạng thái: ĐÃ NGỪNG VÀ XOÁ** (anh Đạt quyết định ngày 14/12/2026).
+> - Kênh trao đổi chính thức là GitHub Pull Request (mục 6.6).
+> - Các báo cáo kiến trúc cũ trong Project chỉ còn là lịch sử.
+> - Không xây dựng lại hệ thống tự động gọi AI nếu chưa có quyết định mới của anh Đạt, kèm hồ sơ cổng 1.
+> - Bàn giao bằng file TXT/MD qua anh Đạt chỉ dùng khi chưa thể push, ví dụ bản sửa cục bộ chưa được cấp quyền ghi.
 
 ## 10. Quy tắc viết code
 1. **API riêng của Apple luôn có thể đổi trên iOS 16.** Trước khi hook: kiểm tra class tồn tại **và** method tồn tại (`class_getInstanceMethod` / `instancesRespondToSelector:`). Thiếu thì bỏ hook đó và ghi log, không crash.
