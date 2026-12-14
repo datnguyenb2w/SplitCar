@@ -548,3 +548,22 @@ Quy chế 2.0 được chủ dự án phê duyệt và có hiệu lực từ 14/
 - `DX-001` giữ nguyên.
 
 **Không cấp quyền ghi mới.** T4 giữ nguyên phân công.
+
+## Tài liệu: kênh trao đổi qua GitHub Pull Request (Claude, 14/12/2026)
+
+- **Lý do:** chuyển file qua anh Đạt giữa các AI tốn nhiều công. Bơ (SCC-REVIEW-003) đồng ý có điều kiện, và anh Đạt duyệt lúc 19:12 ngày 14/12/2026:
+  - tạm đóng băng Control Center;
+  - thử trao đổi qua PR trong 2–3 nhiệm vụ.
+- `AGENTS.md`:
+  - Thêm mục **6.6**:
+    - mỗi nhiệm vụ một PR dạng draft;
+    - bảng ai được làm gì trên PR;
+    - nội dung bắt buộc của mô tả PR và của bình luận;
+    - dòng nhận diện `[NV] [Vòng] [Head SHA] [loại]`;
+    - hiệu lực kết luận theo SHA;
+    - cách đo đợt thử nghiệm.
+  - Mục 6.3: bình luận trên PR không được coi là quyền ghi mã.
+  - Mục 9: ghi trạng thái **tạm đóng băng** Control Center ở bản 0.1.0. Kênh mặc định chuyển sang PR.
+- Thêm `.github/pull_request_template.md`.
+- **Không đổi:** vai trò, quyền hạn, ba cổng, giới hạn hai vòng phản biện, workflow CI (mục 6.6.4 giải thích vì sao không thêm điều kiện chạy khi mở PR).
+- **Không áp dụng:** kiểm tra độ nhạy, mã SC, thử thiết bị, vì đây là thay đổi chỉ về tài liệu. CI vẫn tự chạy khi push, nhưng không có thay đổi mã.

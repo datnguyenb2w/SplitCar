@@ -1,0 +1,45 @@
+<!-- Mẫu theo AGENTS.md mục 6.6.3. PR luôn mở ở dạng draft. Chỉ anh Đạt chuyển sang Ready, merge hoặc đóng PR. -->
+
+## Nhận diện
+- **Nhiệm vụ:** NV-xxxxxxxx-xx
+- **Mã SC:**
+- **Loại:** mã nguồn / tài liệu / CI
+- **Developer:**
+- **Reviewer:**
+- **Tổng hợp:** Bơ
+- **Chủ dự án:** anh Đạt
+
+## Mốc
+| Mục | Giá trị |
+|---|---|
+| Commit cơ sở | |
+| Head SHA khi bàn giao | |
+| Version trong `control` | |
+| CI run / job | |
+| Artifact | |
+| SHA-256 của file .deb (từ log CI) | |
+| SHA-256 của file .deb (kiểm độc lập) | |
+
+## Phạm vi
+- Đã duyệt ở cổng 1 (dẫn hồ sơ):
+- Bất biến phải giữ:
+- File thay đổi:
+
+## Kiểm thử
+- Test tự động (tên, kết quả):
+- Kiểm tra độ nhạy:
+- Phần chưa kiểm được (UIKit, thiết bị):
+
+## Giới hạn chưa xác minh
+-
+
+## Trạng thái ba cổng
+- [ ] Cổng 1: phương án (ngày, nguồn quyết định)
+- [ ] Cổng 2: bản kiểm thử (SHA nguồn + CI run + artifact + SHA-256 của .deb)
+- [ ] Cổng 3: kết quả thử trên xe
+
+Merge, nghiệm thu, cập nhật Sileo và phát hành là bốn quyết định riêng của anh Đạt (AGENTS.md 7.1).
+
+---
+Dòng đầu của mỗi bình luận rà soát:
+`[NV-xxxxxxxx-xx] [Vòng n] [Head <SHA>] [Rà soát | Giải trình | Tổng hợp | Quyết định]`
