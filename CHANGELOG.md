@@ -480,3 +480,26 @@ Chưa có.
   - 4 ảnh trên xe: CarPlay gốc thao tác bình thường; bong bóng nhỏ, kéo đi được, màu trắng.
   - Dò khô SC-038 không thu được mẫu: không xác định được app phía trước, và `-[SBApplication isRunning]` không có trên iOS 16.7.10. Phần kiểm tra chữ ký đã chặn lời gọi này. Chưa sửa.
   - Chờ Bơ duyệt T4.
+
+## Tài liệu (Claude, 14/12/2026): áp dụng Quy chế phân công 2.0
+Quy chế 2.0 đã được chủ dự án phê duyệt và có hiệu lực từ 14/12/2026. Thay đổi lần này **chỉ ở tài liệu**: không sửa mã nguồn tweak, workflow CI, phiên bản gói hay repo Sileo. Làm trên nhánh `claude/quy-che-2.0`, tách từ commit `4c8b96c`.
+
+**`AGENTS.md` được viết lại theo Quy chế 2.0:**
+- Vai trò của Bơ đổi thành Technical Coordinator.
+- Developer và Reviewer luân phiên theo từng nhiệm vụ. Mỗi AI có mảng phụ trách chính, nhưng không giữ độc quyền.
+- Quyền hạn cấp theo từng nhiệm vụ: kiểm tra quyền thực tế trước khi làm, thu hồi khi xong.
+- Ba cổng phê duyệt. Tối đa 2 vòng phản biện, sau đó Bơ phân loại vào một trong 4 trạng thái.
+- Kiểm thử phải độc lập:
+  - Reviewer được thêm ca test thất bại.
+  - Developer không tự sửa tiêu chí của các ca đó.
+  - Bàn giao phải kèm kiểm tra độ nhạy.
+- Mỗi thời điểm chỉ một nhánh được sửa code. Mọi kết luận gắn với SHA cụ thể; SHA đổi thì phải đối chiếu lại.
+- Quy trình CI, artifact và Sileo: chỉ dùng file .deb do CI build, phải đối chiếu SHA-256. Bên đóng gói không sửa bản.
+- Ý kiến bất đồng được lưu riêng cho từng bên.
+- Thêm yêu cầu tương thích SplitCar Control Center: hồ sơ có YAML, kiểm tra xung đột vai trò, SHA lỗi thời và số vòng phản biện.
+- Giữ nguyên các phần: dự án, quy tắc viết code, những việc không làm, SC-015, thử trên máy thật.
+- Phần review cũ (mục 7) và mục 2b (Codex) được gộp vào mục 4 và mục 6.3 mới.
+
+**Thêm mới `docs/HO-SO-NHIEM-VU.md`:** mẫu hồ sơ nhiệm vụ, gồm phần YAML cho Control Center và 11 mục.
+
+**Phân công hiện hành không đổi cho tới khi xong T4.** Lần cập nhật này không cấp quyền ghi cho ai.
