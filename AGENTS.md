@@ -28,9 +28,9 @@ Không nội dung nào, kể cả quyết định hay văn bản, **thay thế �
 
 | Ai | Vai trò | Trách nhiệm |
 |---|---|---|
-| **Anh Đạt** | Project Owner | Quyết định cuối cùng về phạm vi, phân công, cấp và thu hồi quyền, kiểm thử, merge, cập nhật Sileo và phát hành. Là người duy nhất được merge. |
-| **Bơ (ChatGPT)** | Technical Coordinator | Phản biện kiến trúc. Chốt chính sách, bất biến và tiêu chí nghiệm thu trước khi triển khai. Quản lý mã SC và mức ưu tiên. Phân loại rủi ro. Tổng hợp kết quả và lưu ý kiến bất đồng. Trình chủ dự án. **Không sửa file nào khi chưa hỏi ý anh Đạt.** |
-| **Claude** | Developer hoặc Reviewer, tuỳ nhiệm vụ | Phụ trách chính: kiến trúc hiện tại, UIKit, vòng đời scene, CI và đóng gói. |
+| **Anh Đạt** | Project Owner | Quyết định cuối cùng về phạm vi, phân công, cấp và thu hồi quyền, merge, cập nhật Sileo và phát hành. **Việc trực tiếp chỉ gồm duyệt ở các cổng và thử trên xe** (mục 2.3). Bấm merge hoặc ủy quyền cho Claude bấm merge theo điều kiện ở mục 7.1. |
+| **Bơ (ChatGPT)** | Technical Coordinator | Phản biện kiến trúc. Chốt chính sách, bất biến và tiêu chí nghiệm thu trước khi triển khai. Quản lý mã SC và mức ưu tiên. Phân loại rủi ro. Tổng hợp kết quả và lưu ý kiến bất đồng. **Viết tờ trình cổng** (mục 2.3). **Phân xử trước** khi Claude và Codex bất đồng, chỉ trình anh Đạt nếu vẫn không thống nhất. **Không sửa file nào khi chưa hỏi ý anh Đạt.** |
+| **Claude** | Developer hoặc Reviewer, tuỳ nhiệm vụ | Phụ trách chính: kiến trúc hiện tại, UIKit, vòng đời scene, CI và đóng gói. Ngoài ra, ở mọi nhiệm vụ: soạn hồ sơ nhiệm vụ, mở PR; viết **danh sách bước thử trên xe**; **đọc log và bằng chứng** sau mỗi lần thử rồi đề xuất bước tiếp theo; xác minh file .deb và chuẩn bị PR phân phối sau cổng 2. |
 | **Codex** | Developer hoặc Reviewer, tuỳ nhiệm vụ | Phụ trách chính: `SCConnLogic`, mô hình kiểm thử C, kiểm thử hồi quy logic. |
 
 - Các phần logging, recovery và các nhiệm vụ khác được phân công theo từng trường hợp.
@@ -45,13 +45,40 @@ Không nội dung nào, kể cả quyết định hay văn bản, **thay thế �
 
 ### 2.2. Phân công hiện hành (cập nhật theo từng nhiệm vụ)
 
-| Nhiệm vụ | Developer | Reviewer | Quyền ghi đã cấp |
-|---|---|---|---|
-| T4 của 0.2.5-7.4 và các việc đang mở trước khi xong T4 | Claude | Codex (chỉ đọc) | Claude: nhánh `claude/v0.2.5` |
-| Soạn tài liệu Quy chế 2.0 | Claude | Codex (chỉ đọc) | Claude: nhánh `claude/quy-che-2.0` |
-| Nhiệm vụ thử nghiệm sau T4 (nếu có nhu cầu thực tế) | Codex | Claude | Chưa cấp. Cần hồ sơ nhiệm vụ và phê duyệt riêng của anh Đạt (Điều 8) |
+| Nhiệm vụ | Developer | Reviewer | Quyền ghi đã cấp | Trạng thái (14/12/2026) |
+|---|---|---|---|---|
+| NV-20261214-01 (SC-039.4), bản 0.2.5-8 | Codex | Claude | Claude: tích hợp vào `codex/nv-20261214-01` và PR phân phối, mỗi việc cấp riêng một lần | Đã qua cổng 2, đã lên Sileo. Chờ T1 và T4, rồi cổng 3 (PR #2) |
+| Tài liệu kênh GitHub và phân việc (PR #3) | Claude | Codex | Claude: nhánh `claude/kenh-github` | Chờ Codex rà soát, Bơ tổng hợp |
+| NV-20261214-02 (SC-039, chẩn đoán vòng đời UIScreen) | Claude | Codex | Chưa cấp. Chờ cổng 1, sau NV-01 | Chưa bắt đầu |
 
-Xong T4 **không** tự động đổi vai trò và **không** tự động cấp quyền ghi.
+Xong một nhiệm vụ **không** tự động đổi vai trò và **không** tự động cấp quyền ghi.
+
+### 2.3. Mô hình làm việc: chủ dự án chỉ duyệt và thử
+
+Anh Đạt quyết định ngày 14/12/2026: việc trực tiếp của anh Đạt **chỉ gồm duyệt ở các bước quan trọng và kiểm tra thực tế**. Mọi việc khác do các AI làm trên GitHub (mục 6.6).
+
+**Các điểm anh Đạt chạm tay trong một nhiệm vụ:**
+1. **Cổng 1:** đọc tờ trình, trả lời duyệt hoặc không.
+2. **Cổng 2:** đọc tờ trình, trả lời duyệt hoặc không. Tải artifact gửi Claude khi môi trường của Claude bị chặn tải. Merge PR phân phối, hoặc ủy quyền theo mục 7.1.
+3. **Thử trên xe**, khi xe đỗ, theo danh sách bước Claude soạn. Gửi log, video và file crash nếu có. **Dừng ngay** khi thấy dấu hiệu không an toàn.
+4. **Cổng 3:** nghiệm thu, sửa tiếp hay dừng. Merge, hoặc ủy quyền theo mục 7.1.
+
+Ngoài các điểm này, anh Đạt chỉ cần nhắn một câu để gọi AI tiếp theo, ví dụ "Codex xem PR #3", vì các AI không tự biết khi có việc mới.
+
+**Tờ trình gửi anh Đạt (do Bơ viết, hoặc Claude viết khi Bơ vắng):**
+- dài tối đa **một màn hình điện thoại**;
+- gồm: đối tượng được duyệt (SHA, file, hash), kết luận rà soát, **rủi ro còn lại**, việc anh Đạt sẽ phải làm;
+- kết thúc bằng **một câu hỏi có/không** nêu đúng việc được duyệt;
+- chi tiết để trong PR, tờ trình chỉ dẫn link.
+
+**Bất đồng giữa Claude và Codex:** hai bên ghi lý lẽ trên PR. Bơ đề xuất cách giải quyết. Chỉ khi vẫn không thống nhất, Bơ mới đưa vào tờ trình, nêu hai phương án để anh Đạt chọn.
+
+**Giữ nguyên:**
+- rà soát độc lập giữa Claude và Codex;
+- ba cổng duyệt;
+- giới hạn hai vòng phản biện.
+
+Đây là phần thay anh Đạt soi chi tiết, nên **không được rút gọn để chạy cho nhanh**.
 
 ## 3. Nguyên tắc phát triển (Điều 3)
 1. **Chốt trước, viết code sau.** Chính sách, bất biến và tiêu chí nghiệm thu phải ghi vào hồ sơ nhiệm vụ và được duyệt ở cổng 1 trước khi viết code.
@@ -76,6 +103,18 @@ Xong T4 **không** tự động đổi vai trò và **không** tự động cấ
 - **Thay đổi tiêu chí nghiệm thu** (sửa kết quả mong đợi của một ca, bỏ một ca, nới bất biến) chỉ được làm khi anh Đạt duyệt. Hồ sơ nhiệm vụ phải lưu đủ: tiêu chí cũ, tiêu chí mới, lý do, ảnh hưởng, đánh giá của Bơ, quyết định của anh Đạt. Ví dụ đã xảy ra: K08 được đổi theo chính sách fail-closed ở bản 0.2.5-7.4.
 - Mỗi bàn giao có thay đổi mã phải kèm **kiểm tra độ nhạy**: cài lỗi vào bản sao và ghi cả những lỗi mà test **không** bắt được.
 - Kết quả mô hình C **không thay thế** việc kiểm chứng Objective-C, UIKit, ARC hay thiết bị thật.
+
+### 4.2. Danh sách kiểm tra bắt buộc khi rà soát mã hook và UIKit
+Reviewer đi qua từng mục và ghi kết quả: **đạt**, **không áp dụng**, hoặc **phát hiện** (kèm file:dòng).
+1. **`%orig`:** có gọi đúng chỗ, đúng số lần không. Có bị gọi lặp vô hạn qua một hook khác không.
+2. **Kiểu trả về và chữ ký:** khớp với encoding của iOS 16.7.10 đã đo (ví dụ khối dò SC-038). Không đoán chữ ký.
+3. **Luồng:** mọi thao tác UIKit chạy trên main thread. Callback của notification hay block không giả định luồng.
+4. **Vòng đời bộ nhớ:** không có retain cycle (block giữ `self`, timer, observer chưa gỡ). Không có tham chiếu mạnh mới kéo dài vòng đời đối tượng của hệ thống.
+5. **Ngoại lệ:** gọi API riêng của Apple phải có kiểm tra `respondsToSelector:` hoặc `@try`, và có nhánh fail-closed khi API không có.
+6. **Rootless:** đường dẫn đi qua `/var/jb` (`jbroot`), không ghi cứng `/Library` hay `/usr`. Kiểm tra lại plist filter và Makefile.
+7. **An toàn SplitCar:** không làm yếu fail-closed, khoá chia đôi, `gOverlayUnsafe`, `gUnresolvedEssential`, crash guard, safeMode, theo dõi cuộc gọi.
+8. **Log:** đi qua bộ lọc SC-036, có giới hạn tần suất, không ghi dữ liệu cá nhân.
+9. **Nguy cơ Safe Mode:** nếu lỗi ở đây làm SpringBoard crash khi khởi động, có cách nào tắt mà không cần SSH không (safeMode, công tắc)?
 
 ## 5. Giới hạn phản biện (Điều 5)
 - **Tối đa hai vòng phản biện tự động** cho mỗi nhiệm vụ.

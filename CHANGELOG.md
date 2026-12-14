@@ -571,3 +571,14 @@ Quy chế 2.0 được chủ dự án phê duyệt và có hiệu lực từ 14/
   - Sửa mục 7.1: Claude được ủy quyền bấm merge, kèm 4 điều kiện bắt buộc: đã duyệt đúng cổng; ghi quyết định lên PR trước khi merge; SHA và hash khớp; CI đạt và không còn yêu cầu sửa.
   - Codex và Bơ vẫn không merge.
   - Bảng ở 6.6.2 và câu về PR draft ở 6.6.1 sửa theo cho khớp.
+- **Bổ sung lúc 19:51 theo chỉ đạo của anh Đạt:** anh Đạt chỉ duyệt ở các bước quan trọng và kiểm tra thực tế.
+  - Thêm mục **2.3**:
+    - 4 điểm anh Đạt chạm tay;
+    - mẫu tờ trình tối đa một màn hình, kết thúc bằng một câu hỏi có/không;
+    - cách xử lý khi Claude và Codex bất đồng.
+  - Sửa bảng mục 2:
+    - Bơ thêm việc viết tờ trình và phân xử trước;
+    - Claude thêm việc soạn danh sách bước thử, đọc log sau mỗi lần thử, xác minh file .deb.
+  - Cập nhật bảng phân công hiện hành ở mục 2.2.
+  - Thêm mục **4.2**: danh sách kiểm tra crash và Safe Mode bắt buộc khi rà soát mã hook và UIKit (gồm `%orig`, chữ ký, main thread, retain cycle, rootless, an toàn SplitCar, log).
+  - Không tách thêm vai trò Reverse Engineer hay Architect. Lý do: tách ra sẽ tăng số lần chuyển tay. Dự án cũng đã có nguyên tắc không dịch ngược tweak trả phí.
