@@ -127,7 +127,7 @@ Bảng bắt đầu **rỗng**. Mỗi dòng tương ứng một phát hiện c�
 |---|---|---|---|---|---|---|
 
 ## 10. Kết luận của Bơ
-- Phân loại sau tối đa hai vòng: Đạt / Cần dữ liệu thiết bị / Hoãn / Chưa đạt an toàn.
+- Phân loại sau tối đa hai vòng phản biện tự động: Đạt / Cần dữ liệu thiết bị / Hoãn / Chưa đạt an toàn.
 
 ## 11. Quyết định của chủ dự án
 - Cổng 1: duyệt hồ sơ, commit cơ sở, quyền cấp.

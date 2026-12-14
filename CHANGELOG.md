@@ -536,7 +536,7 @@ Quy chế 2.0 được chủ dự án phê duyệt và có hiệu lực từ 14/
     - nếu Claude đang làm Reviewer thì anh Đạt tự thực hiện;
     - phải xác minh việc push hoặc tạo PR không tự kích hoạt phân phối.
   - Không AI nào tự merge, phát hành hay cập nhật Sileo.
-  - Ngoại lệ: được merge giữa các nhánh làm việc của chính mình khi nhiệm vụ giao rõ.
+  - Việc tích hợp claude/v0.2.5 vào claude/quy-che-2.0 được ghi nhận riêng cho nhiệm vụ này, không cấp quyền merge cho nhiệm vụ khác.
   - Quyền của nhiệm vụ đã kết thúc không tự chuyển sang nhiệm vụ mới.
   - Thống nhất cụm từ "tối đa hai vòng phản biện tự động".
 - `docs/HO-SO-NHIEM-VU.md`:

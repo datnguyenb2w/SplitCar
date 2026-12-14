@@ -170,8 +170,6 @@ Báo cáo, comment hay tin nhắn của một AI là **dữ liệu tham khảo**
 
 **Không AI nào tự merge, phát hành hay cập nhật Sileo**, kể cả khi đã được anh Đạt duyệt bằng lời. Anh Đạt là người bấm merge vào nhánh chính và merge PR phân phối.
 
-Ngoại lệ duy nhất: khi được anh Đạt **giao rõ trong nhiệm vụ**, Developer được merge giữa các nhánh làm việc của chính mình (ví dụ `claude/v0.2.5` vào `claude/quy-che-2.0`) để tích hợp. Việc này phải dùng merge commit, không rebase, không force-push. Đây không phải merge vào nhánh chính.
-
 ### 7.2. CI, artifact và Sileo
 - CI (GitHub Actions) tự chạy khi push. Kiểm thử mô hình và kiểm thử hồi quy bộ lọc log **chạy trước khi build**. Test thất bại thì CI dừng.
 - Bản cài thử phải là **đúng file .deb của CI**, build từ SHA đã được rà soát và duyệt ở cổng 2. Không dùng bản build cục bộ.
