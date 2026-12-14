@@ -551,7 +551,13 @@ Quy chế 2.0 được chủ dự án phê duyệt và có hiệu lực từ 14/
 
 ## 0.2.5-8 (Codex, 14/12/2026) — NV-20261214-01, SC-039.4, bước A
 
-- Sau T4 bản 7.4, lần tạo cửa sổ sau khi kéo không qua kiểm tra khung. Chưa xác nhận nguyên nhân UIKit. Dùng chung SCBubbleGeometry.c cho tweak và test để căn vị trí mục tiêu theo pixel màn hình xe, giới hạn khung 56×56 point và tránh cộng gốc hai lần.
+- Sau T4 bản 7.4, lần tạo cửa sổ sau khi kéo không qua kiểm tra khung. Chưa xác nhận nguyên nhân UIKit. Dùng chung SCBubbleGeometry.c cho tweak và test để căn vị trí mục tiêu theo điểm nguyên trên lưới pixel màn hình xe, giới hạn khung 56×56 point và tránh cộng gốc hai lần.
 - Vị trí lưu hỏng dùng mặc định đã kiểm tra. Vị trí hữu hạn ngoài vùng được kẹp nếu tính toán an toàn. Chỉ ghi vị trí khi kết thúc kéo thành công. Kiểm tra màn hình, hệ tọa độ và scale. Thêm log [frame] cho thu gọn, sau hiện, cuối thao tác kéo và lỗi.
 - Giữ so sánh tuyệt đối trên frame thực, chính sách ẩn và chặn khi không xác minh được. Không đổi SCConnLogic, khóa, bảo vệ cuộc gọi, safeMode hoặc chính sách thời hạn cờ an toàn.
 - Kiểm thử C độc lập trên Linux gồm hình học và hồi quy kết nối. Chưa build iOS, chưa chạy lại bộ lọc Foundation trên bản này, chưa thử thiết bị. Xem HUONG-DAN.md trước khi thử.
+
+### NV-01 sau rà soát vòng 1 (Codex, 14/12/2026)
+
+- R1. Theo quyết định của anh Đạt sau đánh giá của Bơ, đổi tiêu chí từ pixel gần nhất sang điểm nguyên gần nhất có cả hai mép trên lưới pixel. Lý do là một số bội của 1/3 pt không giữ nguyên giá trị qua mô hình cộng rồi trừ 28 pt. Scale nguyên dùng bước 1 pt. Với scale phân số chỉ dùng bước nguyên tương thích với chiều dài 56 pt, không có điểm hợp lệ thì từ chối. Bước kéo có thể thô hơn. Không sửa frame đọc lại, không thêm dung sai hay gán lại.
+- Cập nhật kỳ vọng A1, A4, A6, D1 và phép kiểm khoảng cách. Bổ sung miền hẹp, gốc lẻ, scale phân số và vòng tâm–khung khi kéo, lưu, đọc lại. Chương trình đối chứng của Claude trên lưới scale 3 cho 0/969.409 vị trí bị từ chối sau sửa. Đây là mô hình số học. Chưa thử trên xe.
+- R2. Hình học được kiểm thử độc lập theo SHA. Tích hợp vào CI để nhiệm vụ riêng, workflow hiện tại giữ nguyên.

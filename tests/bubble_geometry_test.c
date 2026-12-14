@@ -24,13 +24,13 @@ static void expect(SCBubbleRect area, double scale, double x, double y,
     CHECK(replay.frame.x == expectedX && replay.frame.y == expectedY);
 }
 
-// Claude's T4 examples. Expected pixel indices come from the case table,
+// Claude's T4 examples. Expected point coordinates come from the case table,
 // not from the placement routine. No UIKit runs in this executable.
 static void t4Cases(void)
 {
     const SCBubbleRect car = {0,0,640,240};
-    const double x[] = {512, 1025.0/2, 1537.0/3};
-    const double y[] = {142, 283.0/2, 425.0/3};
+    const double x[] = {512, 512, 512};
+    const double y[] = {142, 142, 142};
     const SCBubblePoint old = {512.3,141.7};
     for (int i=0; i<3; ++i) {
         double s = i+1;
@@ -53,7 +53,7 @@ static void t4Cases(void)
         CHECK(SCBubbleMatches(reconnect.frame, readback));
     }
     expect((SCBubbleRect){0,0,320,160}, 2, old.x,old.y,264,104, SCBubbleSaved); // A5
-    expect((SCBubbleRect){50,30,640,240}, 2, old.x,old.y,562.5,171.5, SCBubbleSaved); // A6
+    expect((SCBubbleRect){50,30,640,240}, 2, old.x,old.y,562,172, SCBubbleSaved); // A6
     expect(car, 1, NAN,10,570,170, SCBubbleDefault); // B1
     expect(car, 2, INFINITY,-INFINITY,570,170, SCBubbleDefault); // B2
     // B3: default path after rejecting malformed preferences in Objective-C.
@@ -71,15 +71,60 @@ static void t4Cases(void)
     CHECK(!SCBubbleMatches(t,(SCBubbleRect){512,142.125,56,56}));
 }
 
+// Arithmetic model only: an assumed center and bounds, not UIKit.
+static double centerRoundTrip(double origin)
+{
+    volatile double center = origin + 28;
+    return center - 28;
+}
+
+static void wholePointCases(void)
+{
+    SCBubblePlacement out, saved;
+    SCBubblePoint zero = {0,0};
+    CHECK(centerRoundTrip(31.0/3) != 31.0/3); // negative control for R1
+    expect(screen, 1.5, 11.4,13.3,12,14, SCBubbleSaved);
+    expect(screen, 1.25, 11.4,13.3,12,12, SCBubbleSaved);
+    expect(screen, 1.125, 11.4,13.3,8,16, SCBubbleSaved);
+    CHECK(!SCBubblePlace(screen, 1.2, zero, SCBubbleSaved, &out));
+    CHECK(!SCBubblePlace(screen, nextafter(3,4), zero, SCBubbleSaved, &out));
+    CHECK(!SCBubblePlace(screen, DBL_MIN, zero, SCBubbleSaved, &out));
+    CHECK(!SCBubblePlace(screen, 0x1p52, zero, SCBubbleSaved, &out));
+    CHECK(!SCBubblePlace((SCBubbleRect){0.25,0,56.5,80}, 3, zero, SCBubbleDrag, &out));
+    CHECK(!SCBubblePlace((SCBubbleRect){1,1,56,56}, 1.5, zero, SCBubbleDrag, &out));
+    expect((SCBubbleRect){0.25,-1.75,56.75,56.75}, 3, 12,-2,1,-1, SCBubbleSaved);
+    expect((SCBubbleRect){-5.25,1.25,57.5,57.5}, 1.5, 0,0,-4,2, SCBubbleSaved);
+    expect((SCBubbleRect){0,0,56,56}, 2, NAN,10,0,0, SCBubbleDefault);
+    CHECK(!SCBubblePlace((SCBubbleRect){0x1p52,0,80,80}, 1, zero, SCBubbleDrag, &out));
+    const double scales[] = {1,2,3,1.5,1.25,1.125};
+    for (unsigned i=0; i<sizeof scales/sizeof *scales; ++i) {
+        double scale = scales[i];
+        SCBubbleRect area = {-3.25,2.125,640.5,240.25};
+        for (int j=-40; j<=6000; ++j) {
+            SCBubblePoint drag = {j/10.0, (6000-j)/30.0};
+            CHECK(SCBubblePlace(area, scale, drag, SCBubbleDrag, &out));
+            double x = out.frame.x, y = out.frame.y;
+            CHECK(x == trunc(x) && y == trunc(y));
+            CHECK(x >= -3.25 && x + 56 <= 637.25 && y >= 2.125 && y + 56 <= 242.375);
+            CHECK(x*scale == trunc(x*scale) && y*scale == trunc(y*scale));
+            SCBubbleRect observed = {centerRoundTrip(x), centerRoundTrip(y), 56,56};
+            CHECK(SCBubbleMatches(out.frame, observed));
+            CHECK(SCBubblePlace(area, scale, out.local, SCBubbleSaved, &saved));
+            CHECK(SCBubbleMatches(saved.frame, observed));
+        }
+    }
+}
+
 int main(void)
 {
+    wholePointCases();
     t4Cases();
     expect(screen, 1, 10.4, 13.6, 10, 14, SCBubbleSaved);
-    expect(screen, 2, 10.4, 13.6, 10.5, 13.5, SCBubbleSaved);
-    expect(screen, 3, 10.4, 13.6, 31.0/3, 41.0/3, SCBubbleSaved);
+    expect(screen, 2, 10.4, 13.6, 10, 14, SCBubbleSaved);
+    expect(screen, 3, 10.4, 13.6, 10, 14, SCBubbleSaved);
     expect(screen, 2, -5, 9999, 0, 424, SCBubbleSaved);
     expect((SCBubbleRect){100,50,800,480}, 2, 744,424,844,474, SCBubbleSaved);
-    expect((SCBubbleRect){0.2,-0.8,80,70}, 2, -3,100,0.5,13, SCBubbleSaved);
+    expect((SCBubbleRect){0.2,-0.8,80,70}, 2, -3,100,1,13, SCBubbleSaved);
     expect((SCBubbleRect){0,0,320,240}, 1, 730,410,264,184, SCBubbleSaved);
     expect((SCBubbleRect){0,0,56,56}, 3, 123,456,0,0, SCBubbleSaved);
     SCBubblePlacement out;
@@ -122,10 +167,11 @@ int main(void)
             CHECK(SCBubblePlace(area, s, (SCBubblePoint){pos,pos}, SCBubbleDrag, &out));
             CHECK(out.frame.x >= -2 && out.frame.x <= 6 && out.frame.y >= 4 && out.frame.y <= 12);
             CHECK(out.frame.x*s == trunc(out.frame.x*s) && out.frame.y*s == trunc(out.frame.y*s));
-            for (int j=0; j<=8*s; ++j) {
-                double distance = fabs(j-pos*s);
-                CHECK(fabs(out.frame.x*s - (-2*s+pos*s)) <= distance);
-                CHECK(fabs(out.frame.y*s - (4*s+pos*s)) <= distance);
+            CHECK(out.frame.x == trunc(out.frame.x) && out.frame.y == trunc(out.frame.y));
+            for (int j=0; j<=8; ++j) {
+                double distance = fabs(j-pos);
+                CHECK(fabs(out.frame.x - (-2+pos)) <= distance);
+                CHECK(fabs(out.frame.y - (4+pos)) <= distance);
             }
         }
     }
