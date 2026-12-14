@@ -605,14 +605,21 @@ Quy chế 2.0 được chủ dự án phê duyệt và có hiệu lực từ 14/
   6. **P3:** bỏ Control Center khỏi nơi lưu hồ sơ ở mục 6.1.
   - Không thêm cổng. Không đổi mã tweak hay workflow. Không nới bảo vệ an toàn.
 
-## Tài liệu: thử nghiệm Claude Duet làm trợ lý duyệt (Claude, 14/12/2026)
-- **Lý do:** anh Đạt muốn giảm việc phải tự duyệt và chuyển lời. Anh duyệt áp dụng thử lúc 23:04 ngày 14/12/2026, theo mô hình chia mức rủi ro do Claude đề xuất.
-- **AGENTS.md mục 2.4 (mới):**
-  - Duet được duyệt **mức 1**: PR chỉ sửa tài liệu, và cổng 1 của nhiệm vụ chỉ chẩn đoán.
-  - **Mức 2 vẫn chỉ anh Đạt:** cổng 2, cổng 3, merge mã nguồn, Sileo, phát hành, an toàn, quyền, phạm vi.
-  - Duet theo dõi, nhắc việc, tóm tắt. Không push, không merge, không làm Reviewer.
-  - Ghi rõ giới hạn đã biết và cách đo lường.
-- **Mục 9:** ghi ngoại lệ đang thử nghiệm cho Duet.
-- **Không đổi:** vai trò Claude, Codex, Bơ; ba cổng; ủy quyền merge ở mục 7.1; mã nguồn.
-- **Bổ sung 23:16:** ghi rõ Duet dùng chung kết nối GitHub với Claude, nên giới hạn của Duet chỉ được bảo đảm bằng quy chế. Phía ChatGPT đã được anh Đạt giới hạn quyền.
-- **Bổ sung 23:25** (theo đối chiếu của Duet với tài liệu bàn giao): mục 2.4 cấm Duet tạo release hoặc tag; dòng nhận diện quyết định của Duet bắt buộc Head SHA đầy đủ 40 ký tự.
+## Tài liệu: thử nghiệm Claude Duet làm trợ lý (Claude, 14/12/2026)
+
+**Căn cứ:**
+- Anh Đạt quyết định thử lúc 23:04.
+- Duet đối chiếu tài liệu bàn giao lúc 23:25.
+- Codex rà soát vòng 1 (Head `4b0b25a`) và vòng 2 (Head `92fee13`).
+- Anh Đạt duyệt có điều kiện theo tờ trình của Bơ (issuecomment-7706111922): Duet chỉ duyệt nội dung tài liệu thông thường, chưa duyệt thay cổng 1; chấp nhận rủi ro dùng chung kết nối trong phạm vi đọc và bình luận.
+
+**AGENTS.md mục 2.4 (mới), bản cuối:**
+- **2.4.1:** mức 2 luôn ưu tiên khi giao nhau, hỗn hợp hoặc chưa rõ. Phân loại theo tác dụng của toàn bộ diff. Mức 1 chỉ là quyết định nội dung tài liệu thông thường, không tạo quyền triển khai, push hay merge. Mọi merge (kể cả PR tài liệu), quy chế, quyền, an toàn, tiêu chí, cổng 1/2/3, Sileo, phát hành đều thuộc anh Đạt.
+- **2.4.2:** danh sách hành động cho phép, mặc định từ chối phần còn lại. Duet chỉ đọc SplitCar và bình luận thường trên PR/Issue được giao. Cấm push mọi file, review GitHub, sửa mô tả, đổi trạng thái, resolve, đóng, merge, Settings, release/tag, `splitcar-repo`. Không kế thừa quyền của Claude.
+- **2.4.3:** mọi bình luận có `[Duet]` cùng một loại: `[Đề xuất]`, `[Quyết định nội dung mức 1]` (Head SHA đầy đủ, ưu tiên hơn mẫu 6.6.3) hoặc `[Chuyển lời]` (dẫn nguồn). SHA không xác thực tác giả. Chuyển lời không kiểm chứng được nguồn thì chỉ là đề xuất. Quyết định hết hiệu lực khi đối tượng đổi, hết hạn hoặc bị thu hồi. Duet không quyết định trên Issue.
+- **2.4.4:** rủi ro đã chấp nhận (kết nối dùng chung, giới hạn chỉ bằng quy chế), cách đo lường.
+- **Thời hạn:** hết NV-20261214-02. Thử tiếp chỉ khi anh Đạt chỉ định mã nhiệm vụ. Mục này có hiệu lực sau quyết định merge PR #6.
+
+**Mục 9:** ghi ngoại lệ đang thử nghiệm.
+
+**Không đổi:** vai trò Claude, Codex, Bơ; ba cổng; ủy quyền merge ở mục 7.1; mã nguồn.

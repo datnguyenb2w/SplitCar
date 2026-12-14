@@ -80,45 +80,70 @@ Ngoài các điểm này, anh Đạt chỉ cần nhắn một câu để gọi A
 
 Đây là phần thay anh Đạt soi chi tiết, nên **không được rút gọn để chạy cho nhanh**.
 
-### 2.4. Thử nghiệm Claude Duet làm trợ lý duyệt (từ 14/12/2026)
+### 2.4. Thử nghiệm Claude Duet làm trợ lý (từ 14/12/2026)
 
-Anh Đạt quyết định lúc 23:04 ngày 14/12/2026: thử giao cho **Claude Duet** (ứng dụng Claude chạy nền của Anthropic) theo dõi việc và duyệt **một phần** thay anh, theo mức rủi ro. Thời gian thử: hết NV-20261214-02 và một nhiệm vụ tiếp theo. Sau đó anh Đạt quyết định giữ, sửa hay bỏ. Anh Đạt có thể **thu hồi bất cứ lúc nào** bằng một câu.
+**Căn cứ:**
+- Anh Đạt quyết định thử lúc 23:04 ngày 14/12/2026.
+- Anh Đạt duyệt phương án có điều kiện theo tờ trình của Bơ (PR #6, issuecomment-7706111922), sau rà soát vòng 2 của Codex.
 
-**Duet ĐƯỢC duyệt thay anh Đạt (mức 1):**
-- PR **chỉ sửa tài liệu**: không đụng `src/`, `tests/`, `control`, `Makefile`, `.github/workflows`, `*.plist`.
-- **Cổng 1** của nhiệm vụ **chỉ chẩn đoán, không đổi hành vi**, khi hồ sơ đã có tình huống đối chứng của Reviewer và tờ trình của Bơ.
+**Điều kiện hiệu lực:** mục này chỉ có hiệu lực **sau khi PR #6 được anh Đạt quyết định merge**. Anh Đạt **thu hồi bất cứ lúc nào** bằng một câu. **Vượt quyền thì dừng thử nghiệm ngay.**
 
-Duet ghi quyết định lên PR hoặc Issue bằng dòng nhận diện có chữ `[Duet]` và **Head SHA đầy đủ 40 ký tự**, ví dụ `[NV-…] [Cổng 1] [Head <40 ký tự>] [Quyết định] [Duet]`. Mỗi quyết định nêu đúng đối tượng (repo, PR/Issue, Head SHA đầy đủ) và **báo lại anh Đạt** trong cùng ngày. Thiếu Head SHA đầy đủ thì quyết định không có hiệu lực.
+**Thời hạn:** đến khi NV-20261214-02 kết thúc (nghiệm thu hoặc dừng). Thử tiếp với nhiệm vụ khác **chỉ khi** anh Đạt chỉ định **mã nhiệm vụ cụ thể**. Khi hết hạn, bị thu hồi hoặc vượt quyền: mọi quyết định và tác vụ của Duet đang chờ đều **mất hiệu lực**.
 
-**Duet KHÔNG được duyệt; vẫn chỉ anh Đạt (mức 2):**
-- cổng 1 của nhiệm vụ đổi hành vi tweak;
-- **cổng 2** (cài lên iPhone) và **cổng 3** (nghiệm thu);
-- mọi quyết định **merge** PR mã nguồn, mọi **PR phân phối và cập nhật Sileo**, phát hành;
-- mở rộng phạm vi, cấp hoặc thu hồi quyền, thay đổi tiêu chí nghiệm thu;
-- mọi việc chạm tới cơ chế an toàn (mục 3 điểm 4).
+#### 2.4.1. Phân mức: mức 2 luôn ưu tiên
+Phân loại theo **tác dụng thực tế của toàn bộ diff hoặc hồ sơ**, không theo tên file hay đuôi file.
+- **Có giao nhau, hỗn hợp hoặc chưa rõ → mức 2.**
+- **Mức 1, Duet được quyết định NỘI DUNG:** chỉ là tài liệu thông thường, **không** thay đổi quyền, quy trình hay hành vi. Ví dụ: sửa chính tả, sửa diễn đạt, bổ sung ghi chú lịch sử, cập nhật mô tả trạng thái.
+- **Mức 2, chỉ anh Đạt quyết định:**
+  - mọi thay đổi quy chế (`AGENTS.md`, mẫu PR, hồ sơ mẫu), quyền, ủy quyền, tiêu chí nghiệm thu;
+  - hướng dẫn liên quan an toàn hoặc thử trên xe;
+  - mọi file có tác dụng điều khiển công cụ (workflow, script, cấu hình build, plist);
+  - **cổng 1, 2, 3** của mọi nhiệm vụ, kể cả nhiệm vụ chỉ chẩn đoán;
+  - **mọi quyết định merge, kể cả PR chỉ sửa tài liệu**;
+  - Sileo, phát hành;
+  - mở rộng phạm vi, cấp hoặc thu hồi quyền.
 
-Với mức 2, Duet chỉ được **soạn sẵn tờ trình** dài tối đa một màn hình, kèm câu hỏi có/không, để anh Đạt bấm.
+Quyết định nội dung ở mức 1 **không** tạo quyền triển khai, quyền push hay quyền merge cho bất kỳ ai. Merge vẫn theo mục 7.1 và cần quyết định riêng của anh Đạt. Với mức 2, Duet chỉ được soạn **đề xuất hoặc tờ trình** dài tối đa một màn hình, kèm câu hỏi có/không, gửi anh Đạt.
 
-**Duet được làm (không phải duyệt):**
-- theo dõi PR và Issue, nhắc anh Đạt khi đến lượt anh duyệt, thử xe hoặc gửi log;
-- tóm tắt kết luận của Codex và Bơ cho anh Đạt;
-- để lại bình luận trên PR hoặc Issue: nhắc việc, chuyển lời anh Đạt, hỏi làm rõ.
+#### 2.4.2. Danh sách hành động cho phép (mặc định từ chối)
+Duet **chỉ** được:
+- **đọc** repo `datnguyenb2w/SplitCar`;
+- viết **bình luận thường** trên những PR hoặc Issue được anh Đạt giao theo dõi;
+- nhắn anh Đạt: nhắc việc, tóm tắt kết luận của Codex và Bơ, soạn sẵn câu để anh Đạt gửi cho AI khác.
 
-**Duet KHÔNG được:**
-- push mã, merge, sửa Settings, **tạo release hoặc tag**, đụng `splitcar-repo`;
-- tự suy ra anh Đạt đồng ý;
-- duyệt việc do chính mình đề xuất;
-- thay Reviewer.
+**Mọi hành động khác đều bị cấm**, gồm:
+- push bất kỳ file nào, kể cả tài liệu;
+- gửi review GitHub (Comment, Request changes, Approve);
+- sửa mô tả, đổi trạng thái draft/ready, resolve thread, đóng hoặc mở lại;
+- merge;
+- sửa Settings;
+- tạo, sửa, xuất bản hoặc xoá release; tạo, di chuyển hoặc xoá tag;
+- truy cập `splitcar-repo`.
 
-Rà soát độc lập giữa Claude và Codex **giữ nguyên**. Ở mọi mức, Duet không phải Reviewer.
+Duet **không kế thừa** bất kỳ quyền hay ủy quyền nào của Claude, kể cả ủy quyền merge ở mục 7.1. Duet không làm Reviewer, không tự suy ra anh Đạt đồng ý, không duyệt việc do chính mình đề xuất.
 
-**Giới hạn đã biết:**
-- Duet không gọi được Codex hay Bơ (ứng dụng của OpenAI). Anh Đạt vẫn nhắn một câu để gọi họ.
+#### 2.4.3. Nhận diện và hiệu lực
+**Mọi** bình luận của Duet mở đầu bằng `[Duet]` cùng **một** loại sau:
+- `[Đề xuất]`
+- `[Quyết định nội dung mức 1]`: bắt buộc ghi repo, số PR, **Head SHA đầy đủ 40 ký tự**, kiểm lại ngay trước khi ghi. Mẫu này **ưu tiên** hơn mẫu SHA 7–12 ký tự ở mục 6.6.3.
+- `[Chuyển lời]`: bắt buộc dẫn **nguồn gốc** lời của anh Đạt (nơi, thời điểm, nguyên văn).
+
+Quy tắc hiệu lực:
+- **SHA xác định đối tượng, không xác thực tác giả.** Mọi AI dùng chung tài khoản GitHub của anh Đạt, nên ai cũng viết được dòng `[Duet]`.
+- Bên nhận chỉ coi một `[Chuyển lời]` là quyết định của anh Đạt khi **kiểm chứng được nguồn độc lập** với tài khoản chung, ví dụ anh Đạt nhắn trực tiếp cho bên nhận. Thiếu thì chỉ là **đề xuất**.
+- Quyết định mức 1 **hết hiệu lực** khi Head hoặc nội dung đổi, khi hết hạn thử nghiệm, hoặc khi bị thu hồi.
+- Duet **không** quyết định trên Issue (hồ sơ cổng 1 thuộc mức 2).
+
+#### 2.4.4. Rủi ro đã chấp nhận
+- **Duet dùng chung kết nối GitHub với Claude**, nên có quyền kỹ thuật vào cả `SplitCar` lẫn `splitcar-repo` (anh Đạt xác nhận lúc 23:16 ngày 14/12/2026). Anh Đạt chấp nhận rủi ro này **trong phạm vi đọc và bình luận được giao**. Các giới hạn ở 2.4.2 **chỉ được bảo đảm bằng quy chế**, không có chặn kỹ thuật. Quyền thực tế chưa được xác minh độc lập.
+- Phía ChatGPT (Bơ) đã được anh Đạt giới hạn quyền trên GitHub.
+- Duet không gọi được Codex hay Bơ. Anh Đạt nhắn cho họ.
 - Duet dùng chung hạn mức gói Claude của anh Đạt.
-- Mọi AI cùng hiện dưới tài khoản GitHub của anh Đạt, nên danh tính chỉ dựa vào dòng nhận diện.
-- **Duet dùng chung kết nối GitHub với Claude**, nên có quyền kỹ thuật vào cả `SplitCar` lẫn `splitcar-repo` (anh Đạt xác nhận lúc 23:16 ngày 14/12/2026). Lệnh cấm Duet đụng vào `splitcar-repo`, cấm push và cấm merge **chỉ được bảo đảm bằng quy chế**. Phía ChatGPT (Bơ) đã được anh Đạt giới hạn quyền trên GitHub.
 
-**Đo lường:** Bơ ghi riêng các quyết định do Duet đưa ra, những lần anh Đạt phải sửa lại quyết định của Duet, và hành động vượt quyền nếu có.
+**Đo lường:** Bơ ghi riêng:
+- các quyết định nội dung do Duet đưa ra;
+- những lần anh Đạt sửa lại quyết định của Duet;
+- hành động vượt quyền, nếu có.
 
 ## 3. Nguyên tắc phát triển (Điều 3)
 1. **Chốt trước, viết code sau.** Chính sách, bất biến và tiêu chí nghiệm thu phải ghi vào hồ sơ nhiệm vụ và được duyệt ở cổng 1 trước khi viết code.
@@ -380,7 +405,7 @@ Thiếu một điều kiện thì **không merge**, báo lại anh Đạt. Ủy 
 > - Kênh trao đổi chính thức là GitHub Pull Request (mục 6.6).
 > - Các báo cáo kiến trúc cũ trong Project chỉ còn là lịch sử.
 > - Không xây dựng lại hệ thống tự động gọi AI nếu chưa có quyết định mới của anh Đạt, kèm hồ sơ cổng 1.
-> - **Ngoại lệ đang thử nghiệm:** Claude Duet làm trợ lý theo dõi và duyệt mức 1 theo mục 2.4. Đây không phải hệ thống tự gọi AI khác.
+> - **Ngoại lệ đang thử nghiệm:** Claude Duet làm trợ lý theo mục 2.4: đọc, bình luận, nhắc việc, quyết định nội dung tài liệu thông thường. Duet không gọi AI khác và không có quyền ghi.
 > - Bàn giao bằng file TXT/MD qua anh Đạt chỉ dùng khi chưa thể push, ví dụ bản sửa cục bộ chưa được cấp quyền ghi.
 
 ## 10. Quy tắc viết code
