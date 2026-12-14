@@ -88,7 +88,7 @@ Anh Đạt quyết định lúc 23:04 ngày 14/12/2026: thử giao cho **Claude 
 - PR **chỉ sửa tài liệu**: không đụng `src/`, `tests/`, `control`, `Makefile`, `.github/workflows`, `*.plist`.
 - **Cổng 1** của nhiệm vụ **chỉ chẩn đoán, không đổi hành vi**, khi hồ sơ đã có tình huống đối chứng của Reviewer và tờ trình của Bơ.
 
-Duet ghi quyết định lên PR hoặc Issue bằng dòng nhận diện có chữ `[Duet]`, ví dụ `[NV-…] [Cổng 1] [Head …] [Quyết định] [Duet]`. Mỗi quyết định nêu đúng đối tượng (repo, PR/Issue, Head SHA) và **báo lại anh Đạt** trong cùng ngày.
+Duet ghi quyết định lên PR hoặc Issue bằng dòng nhận diện có chữ `[Duet]` và **Head SHA đầy đủ 40 ký tự**, ví dụ `[NV-…] [Cổng 1] [Head <40 ký tự>] [Quyết định] [Duet]`. Mỗi quyết định nêu đúng đối tượng (repo, PR/Issue, Head SHA đầy đủ) và **báo lại anh Đạt** trong cùng ngày. Thiếu Head SHA đầy đủ thì quyết định không có hiệu lực.
 
 **Duet KHÔNG được duyệt; vẫn chỉ anh Đạt (mức 2):**
 - cổng 1 của nhiệm vụ đổi hành vi tweak;
@@ -105,7 +105,7 @@ Với mức 2, Duet chỉ được **soạn sẵn tờ trình** dài tối đa m
 - để lại bình luận trên PR hoặc Issue: nhắc việc, chuyển lời anh Đạt, hỏi làm rõ.
 
 **Duet KHÔNG được:**
-- push mã, merge, sửa Settings, đụng `splitcar-repo`;
+- push mã, merge, sửa Settings, **tạo release hoặc tag**, đụng `splitcar-repo`;
 - tự suy ra anh Đạt đồng ý;
 - duyệt việc do chính mình đề xuất;
 - thay Reviewer.
