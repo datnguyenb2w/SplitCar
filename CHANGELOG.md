@@ -675,3 +675,53 @@ Quy chế 2.0 được chủ dự án phê duyệt và có hiệu lực từ 14/
 - `diag_core_test.c`: 118 phép kiểm, đạt.
 - Kiểm tra độ nhạy: bắt được 12/12 lỗi cài.
 - Đối chứng hàng đợi (mô hình tách điều kiện nhận từ `SCFileLog.mm`): số dòng an toàn được nhận **giống hệt** khi bật và tắt chẩn đoán, ở mức 250–256/256 với 0–40 dòng `[diag]`.
+
+## 0.2.5-10 • NV-03A • SC-038 đo khô danh tính scene, chỉ chẩn đoán (Claude, 15/12/2026)
+
+**Căn cứ:** cổng 1 tại Issue #7 (issuecomment-7736638901), kèm toàn bộ điều kiện phản biện của Codex (issuecomment-7736485180). Nền là main `b8fe2b907e810f3bb9aba23bfe9e52c235f525d6`.
+
+**Không đổi:**
+- khoá chia đôi; đường host `SCAppSlot`;
+- `SCConnLogic`; các hook;
+- `SCSplitWindow`, vẫn đo một lần mỗi cửa sổ;
+- workflow.
+
+**`src/SCSupport.mm`:**
+- **Lõi C thuần mới** (đầu file, tiền tố `SC38`), dùng cho chọn mẫu và kết luận:
+  - PID chỉ hợp lệ khi là số nguyên dương ≤ INT_MAX. Hai PID 0 hoặc hai chuỗi rỗng không bao giờ được tính là KHOP.
+  - Loại trùng theo bundle hợp lệ, không theo con trỏ.
+  - Lấy tối đa 2 app khác có tiến trình.
+  - Mẫu âm phải đủ ba điều kiện: không phải com.apple.\*, `processState` nil, **và** danh sách `runningApplications` (nguồn độc lập thứ hai) xác nhận app không chạy. Thiếu nguồn này thì không chọn mẫu âm.
+  - Kết luận khối theo thứ tự ưu tiên SAI > BẤT THƯỜNG > MƠ HỒ > ĐỦ. ĐỦ chỉ có giá trị trong phạm vi khối đó.
+- **`SCSceneIdentityDryRun`:**
+  - App phía trước lấy từ getter riêng, và phải có bundle hợp lệ cùng PID hợp lệ. Không lấy app đầu tiên có PID thay vào.
+  - Duyệt tối đa 400 app, dừng ngay khi đủ mẫu, ghi rõ nếu bị cắt vì giới hạn.
+  - Thay `isRunning` (iOS 16.7.10 không có) bằng `processState` → `pid`, dùng cùng một quy tắc khi chọn mẫu và khi đo.
+  - Với mẫu dương: kiểm PID ổn định trước và sau lời gọi; identity phải đúng lớp `FBSSceneIdentity`; đếm số scene của app (nhiều scene thì ghi KHONG RO); so 4 trường.
+  - Với mẫu âm: phát sinh tiến trình, hoặc có scene với client còn sống, thì ghi BẤT THƯỜNG.
+  - Khối log đánh số "lan k", có dòng `KET LUAN KHOI`.
+  - Danh sách "KHONG RO" chỉ hiện tối đa 8 mục.
+  - Không ghi PID thô. Vẫn lọc SC-036 trước khi ghi ra cả hai kênh.
+- **`SCDumpSceneSelectors`:**
+  - Giữ trần 100 dòng.
+  - Dòng ứng viên `sceneIdentityForApplication:createPrimaryIfRequired:…` luôn được giữ.
+  - Dành tối đa 15 dòng cho method có "running" hoặc "process" của SBApplication và SBApplicationController.
+  - Ghi riêng số dòng bị bỏ của từng nhóm.
+  - Lỗi chỉ ghi tên ngoại lệ.
+
+**`src/common.h`:** chỉ sửa chú thích đường dẫn plist.
+
+**`HUONG-DAN.md`:**
+- Đường dẫn plist trên Dopamine là `/var/jb/var/mobile/Library/Preferences/vn.splitcar.plist`.
+- Không tạo thêm bản ở `/var/mobile/...`.
+- Dùng Reboot Userspace và kiểm hiệu lực bằng log.
+- Thêm mục 0.2.5-10: 2 lần đo trên 2 cửa sổ khác nhau, mỗi lần với một app phía trước khác nhau.
+
+**`control`:** 0.2.5-10.
+
+**Test mới `tests/sc038_core_test.c`:**
+- 63 phép kiểm, đạt khi biên dịch bằng cả cc, c++, clang và clang++ với `-Wall -Wextra -Werror`.
+- Kiểm tra độ nhạy: bắt được 25/25 lỗi cài vào bản sao.
+- Workflow không đổi, nên test chạy độc lập (giống `diag_core_test.c`).
+
+**Thử trên xe:** chưa thử. Chỉ thử sau cổng 2.

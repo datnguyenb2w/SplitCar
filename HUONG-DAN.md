@@ -42,7 +42,10 @@ Cách 2: cài WSL (Ubuntu) rồi cài Theos theo https://theos.dev/docs/installa
 - Một app không thể vừa chạy trên xe vừa trên iPhone; iPhone sẽ hiện "Đang chạy trên màn hình xe".
 
 ## Công tắc hook và chế độ an toàn (từ 0.2.5)
-File: `/var/mobile/Library/Preferences/vn.splitcar.plist` (mở bằng Filza; file chỉ xuất hiện sau lần dùng đầu tiên, có thể tự tạo).
+File: `/var/jb/var/mobile/Library/Preferences/vn.splitcar.plist` (mở bằng Filza).
+- **Đường dẫn này đúng với máy anh Đạt (Dopamine rootless)**, quan sát được ở NV-02 ngày 15/12/2026. SplitCar đọc cài đặt theo tên `vn.splitcar` qua iOS; vị trí file thật do môi trường jailbreak quyết định, nên máy khác có thể khác.
+- **Không tự tạo thêm file** ở `/var/mobile/Library/Preferences/vn.splitcar.plist`: trên máy này file đó **không được dùng** và dễ gây nhầm. Nếu đã lỡ tạo thì xoá đi.
+- Sửa xong thì vào Dopamine bấm **Reboot Userspace** (chỉ respring có thể chưa đủ vì iOS giữ bản cài đặt cũ trong bộ nhớ). **Kiểm hiệu lực bằng log** sau khi khởi động lại, ví dụ dòng `Nap vao SpringBoard` cho biết công tắc hook đang bật hay tắt.
 - `hookKeepAlive`, `hookRotationGuard`, `hookPlaceholder`, `hookCallMinimize` (Boolean, mặc định YES). Đặt NO rồi respring để tắt từng nhóm.
 - `hookCallMinimize`: khi có cuộc gọi, SplitCar tự thu nhỏ để lộ giao diện cuộc gọi của CarPlay, và không cho mở chia đôi trong lúc gọi. Không xác định được trạng thái cuộc gọi thì coi như **đang có cuộc gọi**. Nếu iOS không cho theo dõi cuộc gọi, chia đôi bị khoá (bong bóng đỏ). Đặt NO nghĩa là anh chủ động bỏ cơ chế này; log sẽ ghi cảnh báo.
 - `diagDryRun` (từ 0.2.5-7, mặc định YES): khi chạm bong bóng đang khoá, ghi một lần khối chẩn đoán `SC-038 DO KHO`. Chỉ đọc, không mở khoá. Đặt NO để tắt.
@@ -128,10 +131,10 @@ Dừng ngay nếu thấy LOP PHU KHONG AN TOAN, mất tương tác, che CarPlay,
 
 Bản này **không đổi hành vi**. Nó chỉ thêm log chẩn đoán, và log chỉ ghi khi bật công tắc. Chỉ thử theo đúng bản đã được duyệt ở cổng 2, khi xe đỗ.
 
-**Công tắc** `diagScreenLife` trong `/var/mobile/Library/Preferences/vn.splitcar.plist`:
+**Công tắc** `diagScreenLife` trong `vn.splitcar.plist` (đường dẫn: xem mục "Công tắc hook và chế độ an toàn"):
 - **Mặc định TẮT** (không có khoá). Khi tắt, SplitCar chạy y như 0.2.5-8, log không có dòng `[diag]`.
-- **Bật:** dùng Filza thêm khoá `diagScreenLife`, kiểu **Boolean**, giá trị **YES**. Sau đó **respring**. Chỉ kiểu Boolean mới bật được. Số (1, 2, 1.0), chuỗi "YES" hay mảng đều bị coi là TẮT.
-- **Tắt lại:** xoá khoá hoặc đặt NO, rồi respring.
+- **Bật:** dùng Filza thêm khoá `diagScreenLife`, kiểu **Boolean**, giá trị **YES**. Sau đó **Reboot Userspace** (Dopamine). Chỉ kiểu Boolean mới bật được. Số (1, 2, 1.0), chuỗi "YES" hay mảng đều bị coi là TẮT.
+- **Tắt lại:** xoá khoá hoặc đặt NO, rồi Reboot Userspace. Kiểm lại: log mới **không** có dòng `BAT chan doan`.
 
 **T1 (công tắc TẮT):** làm như T1 của 0.2.5-8. Log **không được có** dòng `[diag]`.
 
@@ -163,3 +166,25 @@ Câu cần trả lời: **khi rút cáp, dòng nào đổi đầu tiên.**
 - Dòng S4 có ghi "khong ghi duoc" nghĩa là đã có thay đổi bị mất trong khoảng đó. Khi ấy chỉ được kết luận là thiếu dữ liệu, **không** được gán thời điểm cho mẫu đó.
 
 Dừng ngay theo các điều kiện dừng đã nêu ở trên (lớp phủ không an toàn, che CarPlay, crash).
+
+## 0.2.5-10 • NV-03A • Đo khô danh tính scene (chỉ ghi log, vẫn khoá)
+
+Bản này **không mở khoá chia đôi** và không đổi cách host app. Bong bóng vẫn đỏ. Thay đổi duy nhất: khối `SC-038 DO KHO lan k` khi chạm bong bóng đang khoá chọn được app để đối chiếu (iOS 16.7.10 không có `isRunning`), và có dòng `KET LUAN KHOI`. Mỗi cửa sổ chỉ đo **một lần** (lần chạm đầu tiên). Chỉ thử sau khi bản này được duyệt ở cổng 2, khi xe đỗ.
+
+**Công tắc** `diagDryRun` (mặc định YES). Đặt NO thì không đo, khoá vẫn giữ.
+
+**Bước thử (sau cổng 2):**
+1. **T1:** cắm cáp, chờ bong bóng hiện. Kiểm CarPlay gốc dùng bình thường, bong bóng đỏ, chạm vào không mở chia đôi.
+2. **Lần đo 1 (app A):** trên iPhone, **mở khoá máy và mở app A** (ví dụ Bản đồ), để app A **đang hiện trên màn hình iPhone**. Chạm bong bóng trên xe **một lần**.
+3. **Lần đo 2 (app B, cửa sổ mới):** rút cáp, cắm lại, **chờ bong bóng hiện** (log có `[window] #n san sang` với số # mới). Mở app B **khác app A** trên iPhone, để B đang hiện. Chạm bong bóng **một lần**.
+4. Gửi file log. Ghi lại tên app A và app B đã mở.
+
+**Đọc kết quả:** mỗi lần đo có một khối `SC-038 DO KHO lan k` kết thúc bằng `KET LUAN KHOI`:
+- `DU` chỉ đúng trong khối đó. **Kết luận A chỉ đạt khi có 2 khối DU với 2 app phía trước khác nhau, trên 2 cửa sổ khác nhau**, và app phía trước trong log đúng là app anh đã mở.
+- `MO HO`: thiếu bằng chứng (ví dụ không xác định được app phía trước, thiếu mẫu "chưa chạy", có mẫu KHONG RO, nhiều scene). Thiếu khối, lặp cùng app hoặc không xác nhận được app cũng là MO HO.
+- `SAI`: có trường LECH trên mẫu ổn định.
+- `BAT THUONG`: phép đo làm phát sinh tiến trình/scene ngoài dự kiến. **Dừng và báo lại.**
+- Kết quả DU **không** có nghĩa là có thể mở khoá hay gọi tạo scene; giai đoạn B cần hồ sơ riêng.
+
+Dừng ngay nếu thấy LOP PHU KHONG AN TOAN, che CarPlay, khoá sai, crash/respring.
+

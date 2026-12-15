@@ -48,7 +48,7 @@ void SCLogImpl(NSString *fmt, ...) NS_FORMAT_FUNCTION(1, 2);
 // Bundle ID cua cac app dang duoc host tren CarPlay (khong cho vao nen / khoa)
 NSMutableSet *SCHostedBundleIDs(void);
 
-// Cong tac bat/tat tung hook (sua bang Filza: /var/mobile/Library/Preferences/vn.splitcar.plist)
+// Cong tac bat/tat tung hook (sua bang Filza; may Dopamine cua anh Dat: /var/jb/var/mobile/Library/Preferences/vn.splitcar.plist)
 #define kSCHookKeepAlive     @"hookKeepAlive"      // giu app tren xe chay khi khoa may / mo app khac (mac dinh BAT)
 #define kSCHookRotationGuard @"hookRotationGuard"  // chong crash khi iPhone nam ngua (mac dinh BAT)
 #define kSCHookPlaceholder   @"hookPlaceholder"    // chu "Dang chay tren man hinh xe" tren iPhone (mac dinh BAT)
