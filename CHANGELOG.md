@@ -763,3 +763,23 @@ Quy chế 2.0 được chủ dự án phê duyệt và có hiệu lực từ 14/
   - Thêm hồi quy R1, R2 (bộ chạy giả lập đếm số lần gọi), R3, R5, và ca ZERO mà Codex chỉ ra.
   - Kiểm tra độ nhạy bắt được 39/39 lỗi cài vào bản sao.
 - **Thử trên xe:** chưa thử.
+
+### NV-03A sửa tập trung R2.1–R2.3 (Claude, 16/12/2026)
+
+**Căn cứ:** quyết định của anh Đạt (Bơ ghi tại PR #8, issuecomment-7749216025) theo review vòng 2 của Codex (6359648608). Chỉ sửa trong `src/SCSupport.mm`, bổ sung test. Metadata khi diagDryRun OFF giữ nguyên.
+
+- **R2.1 — lần đọc cuối quyết định lời gọi:**
+  - `SC38Pre` thực hiện **lần đọc trạng thái cuối** trước khi gọi.
+  - Bộ chạy C quyết định có gọi hay không bằng `SC38PreAllows` theo vai trò: mẫu dương cần PID dương, mẫu âm cần NONE. Kết quả của chính lần đọc đó được dùng làm dữ liệu "trước" cho `SC38Measure`.
+  - `SC38Measure` **không đọc lại** trước khi gọi.
+  - Hết ngân sách, hoặc KHONG RO ở lần đọc cuối, thì không gọi.
+  - Chỉ đếm những lần thực sự chạm ứng viên (`called` được đặt ngay lúc gọi).
+  - Mẫu âm lưu thêm `negBefore`.
+- **R2.2 — giữ bằng chứng qua ngoại lệ:**
+  - Mẫu âm: lưu `negAfter`/`negClient` ngay khi đọc được. Bằng chứng sống (có PID sau lời gọi, hoặc client sống) vẫn là BAT THUONG dù getter sau đó ném ngoại lệ. Ngoại lệ không kèm bằng chứng sống thì là KHONG RO.
+  - Mẫu dương: LECH trên mẫu ổn định không bị ngoại lệ xảy ra sau đó che mất.
+- **R2.3 — cờ dừng:**
+  - Mẫu làm dừng bộ chạy được đánh dấu `stoppedHere`, nên cờ DA DUNG có cả khi mẫu âm là mẫu cuối, kể cả khi kết luận là SAI.
+- **Test:** 119/119 (cc, c++, clang, clang++; ASan và UBSan). Đã thêm đối chứng của Codex: lần đọc cuối KHONG RO hoặc có tiến trình thì 0 lần gọi; "trước" lấy từ lần đọc cuối; PID quan sát được qua ngoại lệ; mẫu âm cuối có cờ DA DUNG.
+- **Kiểm tra độ nhạy:** bắt 50/50 lỗi cài vào bản sao.
+- **Thử trên xe:** chưa thử.

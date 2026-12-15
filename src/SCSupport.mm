@@ -184,24 +184,31 @@ typedef struct
     int pidStable;          // duong: PID truoc == sau goi == cuoi quan sat, deu hop le
     SC38Multi multi;        // duong: so scene cua app trong allScenes
     SC38Cmp uniqueScene;    // duong: identifier cua scene duy nhat trong allScenes vs scene cua handle
-    SC38PidState negAfter;  // am: trang thai tien trinh sau goi
+    SC38PidState negBefore; // am: trang thai tien trinh o lan doc cuoi truoc goi (chinh lan doc lam dieu kien goi)
+    SC38PidState negAfter;  // am: trang thai tien trinh sau goi (luu ngay khi doc duoc, R2.2)
     SC38Client negClient;   // am: client cua scene theo identity
+    int stoppedHere;        // mau nay lam bo chay dung (R2.3)
 } SC38Sample;
 
 static inline SC38Outcome SC38Classify(const SC38Sample *s)
 {
     if (s->role == SC38_ROLE_NEG)
     {
-        if (s->notRun || s->precheckFail || !s->called || s->threw) return SC38_N_UNCLEAR;
+        if (s->notRun || s->precheckFail || !s->called) return SC38_N_UNCLEAR;
+        // R2.2: bang chung song da doc duoc thi giu, ke ca khi getter sau do nem ngoai le
         if (s->negAfter == SC38_PID_OK || s->negClient == SC38_CLIENT_LIVE) return SC38_S_ANOMALY;
+        if (s->threw) return SC38_N_UNCLEAR;
+        if (s->negBefore != SC38_PID_NONE) return SC38_N_UNCLEAR;
         if (s->negAfter != SC38_PID_NONE || s->negClient != SC38_CLIENT_NONE) return SC38_N_UNCLEAR;
         if (!s->identityPresent) return SC38_N_NIL;
         if (!s->identityTyped) return SC38_N_UNCLEAR;
         return SC38_N_OLD;
     }
     if (s->notRun || s->precheckFail || !s->called) return SC38_S_UNCLEAR;
-    if (s->threw || !s->pidStable || !s->identityPresent || !s->identityTyped) return SC38_S_UNCLEAR;
+    if (!s->pidStable || !s->identityPresent || !s->identityTyped) return SC38_S_UNCLEAR;
+    // R2.2: LECH xac thuc tren mau on dinh khong bi ngoai le sau do (vd. luc ghi log) che mat
     for (int i = 0; i < 4; i++) if (s->f[i] == SC38_CMP_MISMATCH) return SC38_S_LECH;
+    if (s->threw) return SC38_S_UNCLEAR;
     for (int i = 0; i < 4; i++) if (s->f[i] != SC38_CMP_MATCH) return SC38_S_UNCLEAR;
     if (s->multi != SC38_MULTI_ONE) return SC38_S_UNCLEAR;
     if (s->uniqueScene != SC38_CMP_MATCH) return SC38_S_UNCLEAR;
@@ -209,9 +216,19 @@ static inline SC38Outcome SC38Classify(const SC38Sample *s)
 }
 
 // Bo chay ke hoach: moi mau toi da MOT lan goi ung vien; kiem lai truoc khi goi; dung khi BAT THUONG.
-typedef int (*SC38PreFn)(void *ctx, int i);                       // 1 = mau con du dieu kien de goi
-typedef void (*SC38MeasureFn)(void *ctx, int i, SC38Sample *out); // goi ung vien 1 lan, dien mau
+// R2.1: pre thuc hien LAN DOC TRANG THAI CUOI truoc goi; chinh ket qua do vua la dieu kien goi (quyet dinh o
+// day, theo vai tro) vua la du lieu "truoc" truyen cho meas. meas KHONG duoc doc lai truoc khi goi ung vien,
+// va dat out->called = 1 dung luc cham ung vien.
+typedef int (*SC38PreFn)(void *ctx, int i, SC38PidState *state, long long *pid); // 1 = lop/bundle con dung
+typedef void (*SC38MeasureFn)(void *ctx, int i, SC38PidState before, long long pidBefore, SC38Sample *out);
 typedef struct { int calls, stopped, stoppedAfter, notRun, precheckFail; } SC38RunInfo;
+
+// Trang thai o lan doc cuoi co cho phep goi ung vien voi vai tro nay khong
+static inline int SC38PreAllows(SC38Role role, SC38PidState st, long long pid)
+{
+    if (role == SC38_ROLE_NEG) return st == SC38_PID_NONE;
+    return st == SC38_PID_OK && SC38PidValid(pid);
+}
 
 static inline void SC38RunPlan(const SC38Role *roles, int n, SC38PreFn pre, SC38MeasureFn meas, void *ctx, SC38Sample *out, SC38RunInfo *info)
 {
@@ -221,12 +238,13 @@ static inline void SC38RunPlan(const SC38Role *roles, int n, SC38PreFn pre, SC38
     for (int i = 0; i < n; i++)
     {
         if (info->stopped) { out[i].notRun = 1; info->notRun++; continue; }
-        if (!pre(ctx, i)) { out[i].precheckFail = 1; info->precheckFail++; continue; }
-        info->calls++;
-        meas(ctx, i, &out[i]);
+        SC38PidState st = SC38_PID_UNKNOWN;
+        long long pid = 0;
+        if (!pre(ctx, i, &st, &pid) || !SC38PreAllows(roles[i], st, pid)) { out[i].precheckFail = 1; info->precheckFail++; continue; }
+        meas(ctx, i, st, pid, &out[i]);
         out[i].role = roles[i];
-        out[i].called = 1;
-        if (SC38Classify(&out[i]) == SC38_S_ANOMALY) { info->stopped = 1; info->stoppedAfter = i; }
+        if (out[i].called) info->calls++; // chi dem lan thuc su cham ung vien
+        if (SC38Classify(&out[i]) == SC38_S_ANOMALY) { info->stopped = 1; info->stoppedAfter = i; out[i].stoppedHere = 1; }
     }
 }
 
@@ -248,7 +266,7 @@ static inline SC38Verdict SC38BlockVerdict(const SC38Sample *s, int n, int trunc
         if (o == SC38_S_LECH) fl |= SC38F_LECH;
         else if (o == SC38_S_ANOMALY) fl |= SC38F_ANOMALY;
         else if (o == SC38_S_UNCLEAR || o == SC38_N_UNCLEAR) fl |= SC38F_UNCLEAR;
-        if (s[i].notRun) fl |= SC38F_STOPPED;
+        if (s[i].notRun || s[i].stoppedHere) fl |= SC38F_STOPPED; // R2.3: ca khi mau dung la mau cuoi
         if (s[i].role == SC38_ROLE_FRONT) { haveFront++; if (o == SC38_S_OK) frontOK++; }
         if (s[i].role == SC38_ROLE_NEG) { haveNeg++; if (o == SC38_N_NIL || o == SC38_N_OLD) negOK++; }
     }
@@ -680,9 +698,11 @@ static SC38Multi SC38SceneCount(id manager, NSString *bid, NSString **uniqueIdOu
 
 // Kiem lai mau ngay truoc khi goi (R2): dung lop SBApplication, dung bundle da chon, trang thai hop vai tro.
 
-static int SC38Pre(void *ctxp, int i)
+static int SC38Pre(void *ctxp, int i, SC38PidState *stOut, long long *pidOut)
 {
     SC38Ctx *c = (__bridge SC38Ctx *)ctxp;
+    *stOut = SC38_PID_UNKNOWN;
+    *pidOut = 0;
     @try
     {
         id app = c.apps[i];
@@ -699,23 +719,23 @@ static int SC38Pre(void *ctxp, int i)
             [c.lines addObject:[NSString stringWithFormat:@"  [mau %d] KHONG goi: bundle doi hoac khong doc duoc", i + 1]];
             return 0;
         }
-        SC38PidState st = SC38PidOfApp(app, NULL, c);
-        BOOL neg = c.roles[i] == SC38_ROLE_NEG;
-        if ((neg && st != SC38_PID_NONE) || (!neg && st != SC38_PID_OK))
-        {
-            [c.lines addObject:[NSString stringWithFormat:@"  [mau %d] %@ KHONG goi: trang thai tien trinh da doi/khong ro truoc khi goi (thieu bang chung)", i + 1, SCStr(bid)]];
-            return 0;
-        }
+        // R2.1: LAN DOC CUOI truoc goi; bo chay dung chinh ket qua nay lam dieu kien goi va du lieu "truoc".
+        // Het ngan sach -> SC38PidOfApp tra UNKNOWN -> khong goi.
+        *stOut = SC38PidOfApp(app, pidOut, c);
+        if (!SC38PreAllows(c.roles[i], *stOut, *pidOut))
+            [c.lines addObject:[NSString stringWithFormat:@"  [mau %d] %@ KHONG goi: trang thai tien trinh o lan doc cuoi %s (thieu bang chung)", i + 1, SCStr(bid),
+                                *stOut == SC38_PID_OK ? "co tien trinh" : *stOut == SC38_PID_NONE ? "khong co tien trinh" : "KHONG RO"]];
         return 1;
     }
     @catch (NSException *e)
     {
+        *stOut = SC38_PID_UNKNOWN;
         [c.lines addObject:[NSString stringWithFormat:@"  [mau %d] KHONG goi: LOI %@", i + 1, e.name]];
         return 0;
     }
 }
 
-static void SC38Measure(void *ctxp, int i, SC38Sample *s)
+static void SC38Measure(void *ctxp, int i, SC38PidState before, long long pidBefore, SC38Sample *s)
 {
     SC38Ctx *c = (__bridge SC38Ctx *)ctxp;
     SC38Role role = c.roles[i];
@@ -724,12 +744,15 @@ static void SC38Measure(void *ctxp, int i, SC38Sample *s)
     @try
     {
         id app = c.apps[i];
-        long long pidBefore = 0, pidAfter = 0, pidEnd = 0;
-        SC38PidState before = SC38PidOfApp(app, &pidBefore, c);
+        long long pidAfter = 0, pidEnd = 0;
+        if (role == SC38_ROLE_NEG) s->negBefore = before;
 
+        // R2.1: goi NGAY, khong doc lai trang thai giua lan doc cuoi (SC38Pre) va loi goi
+        s->called = 1;
         id identity = ((id (*)(id, SEL, id, BOOL, id))objc_msgSend)(c.manager, c.candSel, app, NO, UIWindowSceneSessionRoleApplication);
 
         SC38PidState after = SC38PidOfApp(app, &pidAfter, c);
+        if (role == SC38_ROLE_NEG) s->negAfter = after; // R2.2: luu bang chung ngay khi doc duoc
         Class idCls = NSClassFromString(@"FBSSceneIdentity");
         s->identityPresent = identity != nil;
         s->identityTyped = identity && idCls && [identity isKindOfClass:idCls];
@@ -768,6 +791,7 @@ static void SC38Measure(void *ctxp, int i, SC38Sample *s)
                         cpBid = SC38Str(SCGetObj(cp, @"bundleIdentifier", c));
                         cpPid = SC38PidOfProcess(cp, c);
                         client = cpPid ? SC38_CLIENT_LIVE : SC38_CLIENT_UNKNOWN;
+                        if (role == SC38_ROLE_NEG) s->negClient = client; // R2.2: luu ngay
                     }
                 }
             }
@@ -775,10 +799,7 @@ static void SC38Measure(void *ctxp, int i, SC38Sample *s)
 
         NSString *uniqueId = nil;
         if (role == SC38_ROLE_NEG)
-        {
-            s->negAfter = after;
             s->negClient = client;
-        }
         else
         {
             s->multi = SC38SceneCount(c.manager, bid, &uniqueId, c);
@@ -819,7 +840,6 @@ static void SC38Measure(void *ctxp, int i, SC38Sample *s)
         [c.lines addObject:[NSString stringWithFormat:@"  [%s] %@ LOI: %@", label, SCStr(bid), e.name]];
     }
     s->role = role;
-    s->called = 1;
     [c.lines addObject:[NSString stringWithFormat:@"    => %s", SC38OutcomeName(SC38Classify(s))]];
 }
 

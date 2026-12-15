@@ -34,7 +34,7 @@ static SC38Sample neg(int present)
     memset(&s, 0, sizeof(s));
     s.role = SC38_ROLE_NEG; s.called = 1;
     s.identityPresent = present; s.identityTyped = present;
-    s.negAfter = SC38_PID_NONE; s.negClient = SC38_CLIENT_NONE;
+    s.negBefore = SC38_PID_NONE; s.negAfter = SC38_PID_NONE; s.negClient = SC38_CLIENT_NONE;
     return s;
 }
 
@@ -258,9 +258,38 @@ static void test_r1_negative_states(void)
 }
 
 // Bo chay gia lap: dem so lan goi ung vien
-typedef struct { int pre[4]; SC38Sample res[4]; int calls; int preCalls; } FakeRun;
-static int fake_pre(void *ctx, int i) { FakeRun *f = (FakeRun *)ctx; f->preCalls++; return f->pre[i]; }
-static void fake_meas(void *ctx, int i, SC38Sample *out) { FakeRun *f = (FakeRun *)ctx; f->calls++; *out = f->res[i]; }
+// pre gia lap tra (lop/bundle dung?, trang thai o lan doc cuoi, pid); meas gia lap ghi lai "truoc" nhan duoc,
+// cham ung vien (called = 1) roi tra mau dinh san.
+typedef struct
+{
+    int pre[4]; SC38PidState preState[4]; long long prePid[4]; int noTouch[4];
+    SC38Sample res[4]; int calls; int preCalls; SC38PidState gotBefore[4]; long long gotPid[4];
+} FakeRun;
+static int fake_pre(void *ctx, int i, SC38PidState *st, long long *pid)
+{
+    FakeRun *f = (FakeRun *)ctx;
+    f->preCalls++;
+    *st = f->preState[i]; *pid = f->prePid[i];
+    return f->pre[i];
+}
+static void fake_meas(void *ctx, int i, SC38PidState before, long long pidBefore, SC38Sample *out)
+{
+    FakeRun *f = (FakeRun *)ctx;
+    f->calls++;
+    f->gotBefore[i] = before; f->gotPid[i] = pidBefore;
+    *out = f->res[i];
+    out->called = f->noTouch[i] ? 0 : 1; // noTouch: meas tra ve ma khong cham ung vien
+}
+// Trang thai mac dinh hop vai tro: duong co PID 100+i, am khong co tien trinh
+static void fake_defaults(FakeRun *f, const SC38Role *roles, int n)
+{
+    for (int i = 0; i < n; i++)
+    {
+        f->pre[i] = 1;
+        f->preState[i] = roles[i] == SC38_ROLE_NEG ? SC38_PID_NONE : SC38_PID_OK;
+        f->prePid[i] = roles[i] == SC38_ROLE_NEG ? 0 : 100 + i;
+    }
+}
 
 static void test_r2_runner(void)
 {
@@ -272,7 +301,7 @@ static void test_r2_runner(void)
 
     // [front, am, khac]: am bat thuong sau goi -> khong goi mau khac
     memset(&f, 0, sizeof(f));
-    f.pre[0] = f.pre[1] = f.pre[2] = 1;
+    fake_defaults(&f, roles, 3);
     f.res[0] = pos(SC38_ROLE_FRONT); f.res[1] = neg(0); f.res[1].negAfter = SC38_PID_OK; f.res[2] = pos(SC38_ROLE_OTHER);
     SC38RunPlan(roles, 3, fake_pre, fake_meas, &f, out, &info);
     CHECK(f.calls == 2 && info.calls == 2, "R2 dung sau bat thuong: chi 2 lan goi");
@@ -281,7 +310,8 @@ static void test_r2_runner(void)
 
     // Mau am mat dieu kien truoc goi (da co PID) -> khong goi mau do
     memset(&f, 0, sizeof(f));
-    f.pre[0] = 1; f.pre[1] = 0; f.pre[2] = 1;
+    fake_defaults(&f, roles, 3);
+    f.pre[1] = 0;
     f.res[0] = pos(SC38_ROLE_FRONT); f.res[2] = pos(SC38_ROLE_OTHER);
     SC38RunPlan(roles, 3, fake_pre, fake_meas, &f, out, &info);
     CHECK(f.calls == 2 && info.precheckFail == 1 && out[1].precheckFail && !out[1].called, "R2 am mat dieu kien -> khong goi");
@@ -289,7 +319,7 @@ static void test_r2_runner(void)
 
     // SAI va BAT THUONG cung luc: ket luan SAI nhung van giu co dung
     memset(&f, 0, sizeof(f));
-    f.pre[0] = f.pre[1] = f.pre[2] = 1;
+    fake_defaults(&f, roles, 3);
     f.res[0] = pos(SC38_ROLE_FRONT); f.res[0].f[1] = SC38_CMP_MISMATCH;
     f.res[1] = neg(0); f.res[1].negAfter = SC38_PID_OK; f.res[2] = pos(SC38_ROLE_OTHER);
     SC38RunPlan(roles, 3, fake_pre, fake_meas, &f, out, &info);
@@ -297,7 +327,7 @@ static void test_r2_runner(void)
 
     // Binh thuong: goi moi mau dung mot lan, pre duoc goi truoc moi lan
     memset(&f, 0, sizeof(f));
-    f.pre[0] = f.pre[1] = f.pre[2] = 1;
+    fake_defaults(&f, roles, 3);
     f.res[0] = pos(SC38_ROLE_FRONT); f.res[1] = neg(0); f.res[2] = pos(SC38_ROLE_OTHER);
     SC38RunPlan(roles, 3, fake_pre, fake_meas, &f, out, &info);
     CHECK(f.calls == 3 && f.preCalls == 3 && !info.stopped && SC38BlockVerdict(out, 3, 0, 0, &fl) == SC38_V_DU, "R2 binh thuong -> 3 lan goi, DU");
@@ -341,6 +371,132 @@ static void test_r5_scene_binding(void)
     CHECK(SC38StrLenOKN(NULL, 0) == 0, "R5 NULL bi loai");
 }
 
+// ---- Sua tap trung R2.1-R2.3 (PR #8, review 6359648608; quyet dinh issuecomment-7749216025)
+
+static void test_r21_last_read_gates_call(void)
+{
+    SC38Sample out[4];
+    SC38RunInfo info;
+    unsigned fl = 0;
+    FakeRun f;
+    SC38Role roles[2] = { SC38_ROLE_FRONT, SC38_ROLE_NEG };
+
+    // Lan doc cuoi cua mau am la KHONG RO (vd. het ngan sach o lan doc thu 3000) -> 0 lan goi cho mau am, MO HO
+    memset(&f, 0, sizeof(f));
+    fake_defaults(&f, roles, 2);
+    f.res[0] = pos(SC38_ROLE_FRONT); f.res[1] = neg(0);
+    f.preState[1] = SC38_PID_UNKNOWN;
+    SC38RunPlan(roles, 2, fake_pre, fake_meas, &f, out, &info);
+    CHECK(f.calls == 1 && info.calls == 1 && out[1].precheckFail && !out[1].called, "R2.1 am lan doc cuoi KHONG RO -> khong goi");
+    CHECK(SC38BlockVerdict(out, 2, 0, 0, &fl) == SC38_V_MOHO, "R2.1 am khong goi -> MO HO");
+
+    // Lan doc cuoi cua mau am thay co tien trinh -> khong goi
+    memset(&f, 0, sizeof(f));
+    fake_defaults(&f, roles, 2);
+    f.res[0] = pos(SC38_ROLE_FRONT); f.res[1] = neg(0);
+    f.preState[1] = SC38_PID_OK; f.prePid[1] = 77;
+    SC38RunPlan(roles, 2, fake_pre, fake_meas, &f, out, &info);
+    CHECK(f.calls == 1 && out[1].precheckFail && SC38BlockVerdict(out, 2, 0, 0, &fl) == SC38_V_MOHO, "R2.1 am co tien trinh luc doc cuoi -> khong goi, MO HO");
+
+    // Mau duong: lan doc cuoi khong co tien trinh / PID khong hop le -> khong goi
+    memset(&f, 0, sizeof(f));
+    fake_defaults(&f, roles, 2);
+    f.res[0] = pos(SC38_ROLE_FRONT); f.res[1] = neg(0);
+    f.preState[0] = SC38_PID_NONE;
+    SC38RunPlan(roles, 2, fake_pre, fake_meas, &f, out, &info);
+    CHECK(f.calls == 1 && out[0].precheckFail && !out[0].called, "R2.1 duong mat tien trinh luc doc cuoi -> khong goi");
+    memset(&f, 0, sizeof(f));
+    fake_defaults(&f, roles, 2);
+    f.res[0] = pos(SC38_ROLE_FRONT); f.res[1] = neg(0);
+    f.prePid[0] = 0;
+    SC38RunPlan(roles, 2, fake_pre, fake_meas, &f, out, &info);
+    CHECK(f.calls == 1 && out[0].precheckFail, "R2.1 duong PID 0 luc doc cuoi -> khong goi");
+
+    // meas nhan dung ket qua cua lan doc cuoi lam du lieu "truoc" (khong doc lai)
+    memset(&f, 0, sizeof(f));
+    fake_defaults(&f, roles, 2);
+    f.res[0] = pos(SC38_ROLE_FRONT); f.res[1] = neg(0);
+    SC38RunPlan(roles, 2, fake_pre, fake_meas, &f, out, &info);
+    CHECK(f.calls == 2 && f.gotBefore[0] == SC38_PID_OK && f.gotPid[0] == 100 && f.gotBefore[1] == SC38_PID_NONE, "R2.1 truoc = lan doc cuoi");
+    CHECK(SC38BlockVerdict(out, 2, 0, 0, &fl) == SC38_V_DU, "R2.1 ca hop le giu nguyen DU");
+
+    // Chi dem lan thuc su cham ung vien: meas tra ve ma khong cham -> khong tinh, mau KHONG RO
+    memset(&f, 0, sizeof(f));
+    fake_defaults(&f, roles, 2);
+    f.res[0] = pos(SC38_ROLE_FRONT); f.res[1] = neg(0);
+    f.res[1].called = 1; f.noTouch[1] = 1;
+    SC38RunPlan(roles, 2, fake_pre, fake_meas, &f, out, &info);
+    CHECK(info.calls == 1 && !out[1].called && SC38BlockVerdict(out, 2, 0, 0, &fl) == SC38_V_MOHO, "R2.1 chi dem lan cham that");
+    CHECK(!SC38PreAllows(SC38_ROLE_NEG, SC38_PID_UNKNOWN, 0) && !SC38PreAllows(SC38_ROLE_OTHER, SC38_PID_OK, -1) &&
+          SC38PreAllows(SC38_ROLE_NEG, SC38_PID_NONE, 0) && SC38PreAllows(SC38_ROLE_OTHER, SC38_PID_OK, 5), "R2.1 dieu kien goi theo vai tro");
+
+    // Doi chung Codex: mau am co du lieu "truoc" KHONG RO khong the ra DU (phong ve o lop phan loai)
+    SC38Sample x[2] = { pos(SC38_ROLE_FRONT), neg(0) };
+    x[1].negBefore = SC38_PID_UNKNOWN;
+    CHECK(SC38BlockVerdict(x, 2, 0, 0, NULL) != SC38_V_DU, "R2.1 before UNKNOWN -> khong DU");
+    x[1].negBefore = SC38_PID_OK;
+    CHECK(SC38Classify(&x[1]) == SC38_N_UNCLEAR, "R2.1 before co tien trinh -> am KHONG RO");
+}
+
+static void test_r22_evidence_survives_exception(void)
+{
+    SC38Sample a;
+    // Mau am: da doc duoc tien trinh sau goi, getter sau do nem -> van BAT THUONG
+    a = neg(0); a.negAfter = SC38_PID_OK; a.threw = 1;
+    CHECK(SC38Classify(&a) == SC38_S_ANOMALY, "R2.2 am co PID sau goi + ngoai le -> BAT THUONG");
+    a = neg(1); a.negClient = SC38_CLIENT_LIVE; a.threw = 1;
+    CHECK(SC38Classify(&a) == SC38_S_ANOMALY, "R2.2 am client song + ngoai le -> BAT THUONG");
+    a = neg(1); a.negClient = SC38_CLIENT_UNKNOWN; a.threw = 1;
+    CHECK(SC38Classify(&a) == SC38_N_UNCLEAR, "R2.2 ngoai le khong co bang chung song -> KHONG RO");
+    // Mau duong: LECH on dinh da xac lap, ngoai le luc ghi log -> van LECH
+    a = pos(SC38_ROLE_FRONT); a.f[2] = SC38_CMP_MISMATCH; a.threw = 1;
+    CHECK(SC38Classify(&a) == SC38_S_LECH, "R2.2 LECH on dinh + ngoai le -> LECH");
+    a = pos(SC38_ROLE_FRONT); a.threw = 1;
+    CHECK(SC38Classify(&a) == SC38_S_UNCLEAR, "R2.2 ngoai le khong LECH -> KHONG RO, khong DU");
+    a = pos(SC38_ROLE_FRONT); a.f[2] = SC38_CMP_MISMATCH; a.threw = 1; a.pidStable = 0;
+    CHECK(SC38Classify(&a) == SC38_S_UNCLEAR, "R2.2 LECH chua on dinh + ngoai le -> KHONG RO");
+
+    // Doi chung Codex qua bo chay: [front, am] am co PID sau goi roi nem
+    SC38Sample out[2];
+    SC38RunInfo info;
+    unsigned fl = 0;
+    FakeRun f;
+    SC38Role roles[2] = { SC38_ROLE_FRONT, SC38_ROLE_NEG };
+    memset(&f, 0, sizeof(f));
+    fake_defaults(&f, roles, 2);
+    f.res[0] = pos(SC38_ROLE_FRONT); f.res[1] = neg(0); f.res[1].negAfter = SC38_PID_OK; f.res[1].threw = 1;
+    SC38RunPlan(roles, 2, fake_pre, fake_meas, &f, out, &info);
+    CHECK(SC38BlockVerdict(out, 2, 0, 0, &fl) == SC38_V_BATTHUONG && (fl & SC38F_ANOMALY) && info.stopped, "R2.2 giu PID quan sat duoc qua ngoai le");
+}
+
+static void test_r23_stop_flag_last(void)
+{
+    SC38Sample out[2];
+    SC38RunInfo info;
+    unsigned fl = 0;
+    FakeRun f;
+    SC38Role roles[2] = { SC38_ROLE_FRONT, SC38_ROLE_NEG };
+    // [front, am bat thuong o cuoi]: khong con mau sau, van phai co co DA DUNG
+    memset(&f, 0, sizeof(f));
+    fake_defaults(&f, roles, 2);
+    f.res[0] = pos(SC38_ROLE_FRONT); f.res[1] = neg(0); f.res[1].negAfter = SC38_PID_OK;
+    SC38RunPlan(roles, 2, fake_pre, fake_meas, &f, out, &info);
+    CHECK(info.stopped && info.notRun == 0 && out[1].stoppedHere, "R2.3 am cuoi bat thuong -> danh dau dung tai mau");
+    CHECK(SC38BlockVerdict(out, 2, 0, 0, &fl) == SC38_V_BATTHUONG && (fl & SC38F_STOPPED) && (fl & SC38F_ANOMALY), "R2.3 co DA DUNG khi am o cuoi");
+    // kem SAI
+    memset(&f, 0, sizeof(f));
+    fake_defaults(&f, roles, 2);
+    f.res[0] = pos(SC38_ROLE_FRONT); f.res[0].f[0] = SC38_CMP_MISMATCH; f.res[1] = neg(0); f.res[1].negAfter = SC38_PID_OK;
+    SC38RunPlan(roles, 2, fake_pre, fake_meas, &f, out, &info);
+    CHECK(SC38BlockVerdict(out, 2, 0, 0, &fl) == SC38_V_SAI && (fl & SC38F_STOPPED), "R2.3 SAI + am cuoi bat thuong -> van co DA DUNG");
+    // khong bat thuong -> khong co co dung
+    memset(&f, 0, sizeof(f));
+    fake_defaults(&f, roles, 2);
+    f.res[0] = pos(SC38_ROLE_FRONT); f.res[1] = neg(0);
+    SC38RunPlan(roles, 2, fake_pre, fake_meas, &f, out, &info);
+    CHECK(!info.stopped && SC38BlockVerdict(out, 2, 0, 0, &fl) == SC38_V_DU && !(fl & SC38F_STOPPED), "R2.3 binh thuong -> khong co DA DUNG");
+}
+
 int main(void)
 {
     test_pid_and_strings();
@@ -350,6 +506,9 @@ int main(void)
     test_r2_runner();
     test_r3_incomplete();
     test_r5_scene_binding();
+    test_r21_last_read_gates_call();
+    test_r22_evidence_survives_exception();
+    test_r23_stop_flag_last();
     printf("sc038_core_test: %d/%d dat\n", gTotal - gFail, gTotal);
     return gFail ? 1 : 0;
 }
