@@ -62,6 +62,7 @@ BOOL SCHookEnabled(NSString *key);
 // SC-036: ghi log ra file (chi SpringBoard goi SCFileLogStart; o process khac SCFileLogWrite khong lam gi)
 void SCFileLogStart(void);
 void SCFileLogWrite(NSString *line);
+BOOL SCFileLogWriteDiag(NSString *line); // NV-02: hang doi + ngan sach byte rieng cho [diag]
 BOOL SCSafeMode(void);
 
 // SC-026: danh dau phien chia doi (de phat hien phien ket thuc bat thuong)

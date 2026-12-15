@@ -123,3 +123,43 @@ Chỉ dùng đúng gói CI đã được anh Đạt duyệt tại cổng 2. Đ�
 5. Mọi chu kỳ hợp lệ phải hiện lại bong bóng, không mở chia đôi, không che hay cản CarPlay, không crash hoặc respring bất thường. Nếu bong bóng mất, ghi không đạt chức năng kể cả khi fail-closed hoạt động đúng. Không tính những lần bị cờ chặn là đạt.
 
 Dừng ngay nếu thấy LOP PHU KHONG AN TOAN, mất tương tác, che CarPlay, khóa sai, crash/respring hoặc không khôi phục được. Rút cáp và áp dụng phần cách khôi phục ở trên. Gửi video, log và SpringBoard-*.ips nếu có. Không đặt lại cờ để tiếp tục cùng bài thử. NV-02 được đánh giá riêng.
+
+## 0.2.5-9 • NV-02 • Chẩn đoán vòng đời màn hình (chỉ ghi log)
+
+Bản này **không đổi hành vi**. Nó chỉ thêm log chẩn đoán, và log chỉ ghi khi bật công tắc. Chỉ thử theo đúng bản đã được duyệt ở cổng 2, khi xe đỗ.
+
+**Công tắc** `diagScreenLife` trong `/var/mobile/Library/Preferences/vn.splitcar.plist`:
+- **Mặc định TẮT** (không có khoá). Khi tắt, SplitCar chạy y như 0.2.5-8, log không có dòng `[diag]`.
+- **Bật:** dùng Filza thêm khoá `diagScreenLife`, kiểu **Boolean**, giá trị **YES**. Sau đó **respring**. Chỉ kiểu Boolean mới bật được. Số (1, 2, 1.0), chuỗi "YES" hay mảng đều bị coi là TẮT.
+- **Tắt lại:** xoá khoá hoặc đặt NO, rồi respring.
+
+**T1 (công tắc TẮT):** làm như T1 của 0.2.5-8. Log **không được có** dòng `[diag]`.
+
+**T4b (công tắc BẬT, respring trước, quay video có thấy tay rút cáp):**
+1. **(a) Có cửa sổ:** cắm cáp, chờ bong bóng hiện. Rút cáp, **chờ 10 giây**, rồi cắm lại. Làm **3 lần**. Thêm 1 lần chờ **70 giây**.
+2. **(b) Không có cửa sổ:** trước tiên **rút cáp và chờ bong bóng cũ biến mất hẳn** (log có `teardown: HOAN TAT` của cửa sổ cuối). Sau đó cắm cáp rồi **rút ngay trong khoảng 2 giây**, trước khi bong bóng kịp hiện. Làm **2 lần**.
+   - Một lần chỉ được tính là (b) khi log cho thấy **cả hai** điều sau:
+     - dòng `[diag] S1 ket noi` và `[diag] S1 ngat` của lần đó đều có `cua_so_dang_chan_doan=#0`;
+     - giữa hai dòng đó không có dòng `[window] #n tao`.
+   - Thiếu một trong hai thì ghi lần đó là **"chưa xác minh"**, không tính là (b).
+3. Gửi log `splitcar-*.log` kèm video. Trong video, đọc to hoặc ghi lại giờ mỗi lần rút cáp để đối chiếu với log.
+
+**Đọc log:**
+- `[diag] S1`: thông báo kết nối hoặc ngắt của màn hình, ghi **trước** khi SplitCar xử lý. Số `t=` là thời gian tính từ lúc máy khởi động, dùng để xếp thứ tự các dòng.
+- `[diag] S2`: trạng thái scene trên màn hình xe.
+- `[diag] S3`: cửa sổ SplitCar bị ẩn hoặc hiện.
+- `[diag] S4`: mẫu 1 giây một lần, chỉ ghi khi có thay đổi.
+- `[diag] S5`: thông tin lúc tạo cửa sổ.
+
+Câu cần trả lời: **khi rút cáp, dòng nào đổi đầu tiên.**
+
+**Giới hạn của log chẩn đoán:**
+- Tối đa 200 dòng `[diag]` mỗi lần chạy, tối đa 5 dòng mỗi giây.
+- Trong file, `[diag]` có hàng đợi riêng và giới hạn riêng **64 KB**, không lấy chỗ của log an toàn. Vì vậy khi bật chẩn đoán, file log có thể dài hơn 2 MB, tối đa thêm 64 KB.
+- Dòng `[diag]` luôn có trong log hệ thống. Riêng trong file có thể **thiếu**: khi đó dòng `[diag]` kế tiếp sẽ ghi rõ "chi co trong log he thong".
+
+**Cách hiểu kết quả:**
+- **Không thấy dòng S2 không có nghĩa là iOS không gửi tín hiệu.** SplitCar chỉ ghi các scene liên kết được với màn hình hoặc cửa sổ của mình. Vì vậy ở lần (b), khi không có cửa sổ, S2 của màn hình mới có thể không được ghi.
+- Dòng S4 có ghi "khong ghi duoc" nghĩa là đã có thay đổi bị mất trong khoảng đó. Khi ấy chỉ được kết luận là thiếu dữ liệu, **không** được gán thời điểm cho mẫu đó.
+
+Dừng ngay theo các điều kiện dừng đã nêu ở trên (lớp phủ không an toàn, che CarPlay, crash).

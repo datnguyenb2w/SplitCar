@@ -1,5 +1,6 @@
 #import "../common.h"
 #import "../SCSplitWindow.h"
+#import "../SCDiag.h"
 
 
 NSMutableSet *SCHostedBundleIDs(void)
@@ -195,17 +196,21 @@ static void SCLogScreens(NSString *tag, id object)
 
     NSNotificationCenter *nc = [NSNotificationCenter defaultCenter];
     [nc addObserverForName:UIScreenDidConnectNotification object:nil queue:[NSOperationQueue mainQueue] usingBlock:^(NSNotification *note) {
+        SCDiagScreenNote("ket noi", note.object); // NV-02: ghi TRUOC xu ly; khong lam gi khi diagScreenLife TAT
         UIScreen *obj = [note.object isKindOfClass:[UIScreen class]] ? note.object : nil;
         @try { SCConnOnConnect(&gConn, SCWorld(), (__bridge const void *)obj); }
         @catch (NSException *e) { SCLog(@"[ket noi] xu ly ket noi loi: %@", e.name); }
         SCLogScreens(@"thong bao ket noi", note.object);
     }];
     [nc addObserverForName:UIScreenDidDisconnectNotification object:nil queue:[NSOperationQueue mainQueue] usingBlock:^(NSNotification *note) {
+        SCDiagScreenNote("ngat", note.object); // NV-02: ghi TRUOC xu ly (co the gay teardown dong bo)
         UIScreen *obj = [note.object isKindOfClass:[UIScreen class]] ? note.object : nil;
         @try { SCConnOnDisconnect(&gConn, SCWorld(), (__bridge const void *)obj); }
         @catch (NSException *e) { SCLog(@"[ket noi] xu ly ngat loi: %@", e.name); }
         SCLogScreens(@"thong bao ngat", note.object);
     }];
+
+    SCDiagStart(); // NV-02: khong lam gi khi diagScreenLife TAT (mac dinh)
 
     // Truong hop respring khi dang cam CarPlay
     SCConnOnStartup(&gConn, SCWorld());

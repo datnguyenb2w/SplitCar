@@ -604,3 +604,74 @@ Quy chế 2.0 được chủ dự án phê duyệt và có hiệu lực từ 14/
   5. **P2:** checklist 4.2 thêm kết quả "chưa xác minh". Mục 5 yêu cầu kiểm tra cả khả dụng lẫn chữ ký, nêu rõ `@try` không bảo đảm ABI. Mục 3 thêm callback đến sau teardown.
   6. **P3:** bỏ Control Center khỏi nơi lưu hồ sơ ở mục 6.1.
   - Không thêm cổng. Không đổi mã tweak hay workflow. Không nới bảo vệ an toàn.
+
+## 0.2.5-9 (Claude, 14/12/2026) — NV-20261214-02, SC-039, giai đoạn 1: chẩn đoán thụ động
+
+- **Lý do:** khi cửa sổ SplitCar còn gắn với màn hình xe mà rút cáp, iOS chỉ báo ngắt **sau khi** cửa sổ bị gỡ (T2c, T4 của 7.4 và T4 của 0.2.5-8). Cần dữ liệu để biết tín hiệu nào đổi sớm nhất, trước khi tính chuyện sửa. Cổng 1 do anh Đạt duyệt (Issue #4), kèm 20 ca đối chứng A1–D5 của Codex và 3 điều kiện của Bơ.
+- **Thêm `src/SCDiag.h` và `src/SCDiag.mm`:**
+  - **Công tắc `diagScreenLife` mặc định TẮT.** Đọc một lần mỗi khi SpringBoard khởi động, chỉ nhận kiểu Boolean hoặc số.
+  - **Khi TẮT:** không đăng ký observer, không tạo timer, không ghi log.
+  - **Khi BẬT**, ghi các tín hiệu sau:
+    - S1: thông báo kết nối/ngắt UIScreen;
+    - S2: thông báo công khai của UIScene trên màn hình **không phải** màn hình iPhone;
+    - S3: cửa sổ SplitCar bị ẩn hoặc hiện;
+    - S4: lấy mẫu 1 Hz (màn hình còn trong `UIScreen.screens` không, `activationState`, `displayConfiguration` có/nil/không đọc được, số mode), **chỉ ghi khi đổi**;
+    - S5: thông tin lúc tạo cửa sổ.
+  - **Giới hạn log:** tối đa 200 dòng `[diag]` mỗi lần chạy, tối đa 5 dòng/giây, để còn chỗ cho log an toàn trong giới hạn 20 dòng/giây của SC-029.
+- **Không giữ tham chiếu mạnh mới:**
+  - chỉ dùng `__weak` và số con trỏ (`uintptr_t`) để so sánh;
+  - timer chỉ mang số cửa sổ;
+  - observer đăng ký một lần cho mỗi tiến trình.
+- **Không gọi API riêng mới.** Getter `displayConfiguration` (đã dùng ở `createWindow`) chỉ được gọi sau khi kiểm tra cả sự tồn tại lẫn encoding `@@:`. Kết quả phân biệt ba trường hợp: nil, ngoại lệ, không đọc được.
+- **Điểm gọi**, mỗi chỗ một dòng:
+  - `SpringBoard.xm`: `SCDiagStart`, cùng S1 trong hai observer kết nối/ngắt có sẵn;
+  - `SCSplitWindow.mm`: `SCDiagWindowBegan` cuối `createWindow`; `SCDiagWindowEnded` đầu teardown và trong `releaseUnpublished`.
+- **Không đổi:** `SCConnLogic`, cách tạo/ẩn/gỡ cửa sổ, fail-closed, `gOverlayUnsafe`, `gUnresolvedEssential`, khoá chia đôi, crash guard, safeMode, workflow CI, test hiện có.
+- **Kiểm thử:**
+  - conn_model, redact và hình học chạy như cũ.
+  - Phần Objective-C mới chỉ được kiểm cú pháp bằng clang với khai báo giả lập, **chưa** build với iOS SDK (CI sẽ build).
+  - Không có test tự động cho logic Objective-C. Các ca A1–D5 được đối chiếu tĩnh trong bàn giao, phần còn lại chờ thiết bị.
+- **Chưa thử trên xe.**
+
+### NV-02 sau rà soát vòng 1 (Claude, 14/12/2026)
+- **Mục 1:** log `[diag]` không đi qua `SCLogImpl` nữa. Log dùng đường riêng: lọc SC-036, rồi ghi NSLog và file. Nhờ vậy không dùng chung ngân sách 20 dòng/giây và 5.000 dòng của SC-029 với log an toàn. Trần riêng vẫn giữ: 200 dòng, 5 dòng/giây.
+- **Mục 2:** mọi hàm và callback chẩn đoán đều có lớp chặn ngoại lệ ngoài cùng. Đọc `activationState`, `role`, `windowScene` qua hàm an toàn. `SCDiagWindowEnded` dọn trạng thái trong `@finally`.
+- **Mục 3:**
+  - S1 ghi **ngay khi vào** observer, trước khi SplitCar xử lý. Mốc thời gian lấy theo `systemUptime`.
+  - S3 vẫn nhận ra cửa sổ đang teardown, nhờ một tham chiếu yếu riêng.
+- **Mục 4:** công tắc chỉ nhận Boolean thật (`CFBoolean`).
+- **Mục 5:** logic ngân sách log và cổng ghi S4 được tách ra `src/SCDiagCore.c`.
+  - Mẫu chỉ được đánh dấu "đã ghi" khi dòng log thực sự được ghi.
+  - Giữ mốc phát hiện thay đổi, đếm các thay đổi bị mất.
+  - Giới hạn S4 tối đa 1 dòng/giây tính theo thời gian thực.
+- **Mục 6:**
+  - S2 chỉ ghi scene liên kết được với màn hình hoặc scene của SplitCar; scene không đọc được màn hình ghi là "chưa xác định".
+  - Cập nhật scene xuất hiện muộn (S5b).
+  - HUONG-DAN siết tiêu chí T4b(b).
+- **Test mới** `tests/diag_core_test.c`: 102 phép kiểm. Kiểm tra độ nhạy bắt được 9/9 lỗi cài vào bản sao. Workflow **không đổi**, nên test này chạy độc lập.
+
+### NV-02 bản sửa cuối sau rà soát vòng 2 (Claude, 14/12/2026)
+
+**Căn cứ:** anh Đạt duyệt mở rộng phạm vi (PR #5, issuecomment-7704198786). Được sửa tối thiểu `SCFileLog` để tách hàng đợi và dung lượng của log chẩn đoán, đồng thời xử lý các điểm P2. Codex chỉ xác minh tập trung, không mở vòng 3.
+
+**`SCFileLog.mm`:**
+- Thêm `SCFileLogWriteDiag` và `SCWriteDiagLineOnQueue`. **Đường ghi log an toàn giữ nguyên, không xoá hay sửa dòng nào.**
+- `[diag]` có hàng đợi riêng (`gDiagPending`, tối đa 32), không dùng `gPending` (256).
+- Ngân sách byte riêng `gDiagBytes`, 64 KB mỗi file, **không** cộng vào `gBytes`. Nhờ vậy giới hạn 2 MB của log an toàn không bị giảm. File có thể dài thêm tối đa 64 KB khi bật chẩn đoán.
+- Vẫn chạy trên cùng hàng đợi nối tiếp để giữ thứ tự dòng, và dừng khi file log đã tắt.
+
+**`SCDiag.mm`:**
+- Ghi file qua đường riêng. Dòng không xếp được vào hàng đợi file sẽ được báo ở dòng kế tiếp. "Đã ghi" nghĩa là ngân sách cho phép và đã gửi NSLog; **xếp hàng file không có nghĩa là đã có trong file.**
+- Lấy thời gian nằm trong vùng `@try`.
+- Nhãn S4 tách "mẫu lấy lúc t" với "từ t có N thay đổi không ghi được".
+
+**`SCDiagCore`:**
+- `SCDiagS4NewWindow` giữ mốc ghi cuối, nên giới hạn 1 dòng S4/giây áp dụng xuyên cửa sổ.
+- `SCDiagFileAdmit` quản lý ngân sách byte riêng, có phần dự trữ cho dòng báo đã đạt giới hạn.
+
+**HUONG-DAN:** ghi rõ giới hạn quan sát UIScene và S4. Không suy ra "không có tín hiệu" từ việc thiếu log.
+
+**Test:**
+- `diag_core_test.c`: 118 phép kiểm, đạt.
+- Kiểm tra độ nhạy: bắt được 12/12 lỗi cài.
+- Đối chứng hàng đợi (mô hình tách điều kiện nhận từ `SCFileLog.mm`): số dòng an toàn được nhận **giống hệt** khi bật và tắt chẩn đoán, ở mức 250–256/256 với 0–40 dòng `[diag]`.

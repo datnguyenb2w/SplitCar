@@ -3,6 +3,7 @@
 #import "SCAppPicker.h"
 #import <time.h>
 #import "SCBubbleGeometry.h"
+#import "SCDiag.h"
 #import <math.h>
 
 static SCSplitWindow *gShared = nil;
@@ -391,6 +392,7 @@ static BOOL SCStoredCoordinate(id value)
 
 - (void)releaseUnpublished
 {
+    SCDiagWindowEnded(self.windowID, "khong cong bo"); // NV-02 (B4)
     [self hideVerified:@"cua so khong cong bo"];
     @try { if (self.callObserver) ((void (*)(id, SEL, id, id))objc_msgSend)(self.callObserver, NSSelectorFromString(@"setDelegate:queue:"), nil, nil); } @catch (NSException *e) {}
     self.callObserver = nil;
@@ -431,6 +433,7 @@ static void SCLogSteps(NSUInteger wid, const char *what, const SCStep *steps, in
     gShared = nil;
     if (markDead) SCMarkScreenDisconnected(w.carScreen); // SC-039.1
     SCLog(@"[window] #%lu (%@) -> BAT DAU teardown", (unsigned long)w.windowID, reason);
+    SCDiagWindowEnded(w.windowID, "teardown"); // NV-02 (B1): dung lay mau truoc khi an/go
 
     BOOL wasExpanded = w.expanded;
     SCStep steps[5] = {
@@ -594,6 +597,7 @@ static void SCLogSteps(NSUInteger wid, const char *what, const SCStep *steps, in
         [NSException raise:@"SplitCarNoCarScreen" format:@"Khong tim thay man hinh CarPlay"];
 
     self.fullFrame = self.window.frame;
+    SCDiagWindowBegan(self.window, carScreen, self.windowID); // NV-02: chi doc, TAT mac dinh
     self.window.windowLevel = UIWindowLevelAlert + 10;
     self.window.backgroundColor = [UIColor clearColor];
     SCLog(@"Cua so CarPlay: %@", NSStringFromCGRect(self.fullFrame));
