@@ -44,7 +44,7 @@ Cách 2: cài WSL (Ubuntu) rồi cài Theos theo https://theos.dev/docs/installa
 ## Công tắc hook và chế độ an toàn (từ 0.2.5)
 File: `/var/jb/var/mobile/Library/Preferences/vn.splitcar.plist` (mở bằng Filza).
 - **Đường dẫn này đúng với máy anh Đạt (Dopamine rootless)**, quan sát được ở NV-02 ngày 15/12/2026. SplitCar đọc cài đặt theo tên `vn.splitcar` qua iOS; vị trí file thật do môi trường jailbreak quyết định, nên máy khác có thể khác.
-- **Không tự tạo thêm file** ở `/var/mobile/Library/Preferences/vn.splitcar.plist`: trên máy này file đó **không được dùng** và dễ gây nhầm. Nếu đã lỡ tạo thì xoá đi.
+- **Không tự tạo thêm bản** plist ở chỗ khác. **Không xoá file plist nào chỉ dựa vào đường dẫn**: nếu thấy hai bản hoặc không chắc bản nào đang được dùng, chụp màn hình Filza gửi Claude để kiểm bằng log trước.
 - Sửa xong thì vào Dopamine bấm **Reboot Userspace** (chỉ respring có thể chưa đủ vì iOS giữ bản cài đặt cũ trong bộ nhớ). **Kiểm hiệu lực bằng log** sau khi khởi động lại, ví dụ dòng `Nap vao SpringBoard` cho biết công tắc hook đang bật hay tắt.
 - `hookKeepAlive`, `hookRotationGuard`, `hookPlaceholder`, `hookCallMinimize` (Boolean, mặc định YES). Đặt NO rồi respring để tắt từng nhóm.
 - `hookCallMinimize`: khi có cuộc gọi, SplitCar tự thu nhỏ để lộ giao diện cuộc gọi của CarPlay, và không cho mở chia đôi trong lúc gọi. Không xác định được trạng thái cuộc gọi thì coi như **đang có cuộc gọi**. Nếu iOS không cho theo dõi cuộc gọi, chia đôi bị khoá (bong bóng đỏ). Đặt NO nghĩa là anh chủ động bỏ cơ chế này; log sẽ ghi cảnh báo.
@@ -173,18 +173,30 @@ Bản này **không mở khoá chia đôi** và không đổi cách host app. Bo
 
 **Công tắc** `diagDryRun` (mặc định YES). Đặt NO thì không đo, khoá vẫn giữ.
 
-**Bước thử (sau cổng 2):**
-1. **T1:** cắm cáp, chờ bong bóng hiện. Kiểm CarPlay gốc dùng bình thường, bong bóng đỏ, chạm vào không mở chia đôi.
-2. **Lần đo 1 (app A):** trên iPhone, **mở khoá máy và mở app A** (ví dụ Bản đồ), để app A **đang hiện trên màn hình iPhone**. Chạm bong bóng trên xe **một lần**.
-3. **Lần đo 2 (app B, cửa sổ mới):** rút cáp, cắm lại, **chờ bong bóng hiện** (log có `[window] #n san sang` với số # mới). Mở app B **khác app A** trên iPhone, để B đang hiện. Chạm bong bóng **một lần**.
-4. Gửi file log. Ghi lại tên app A và app B đã mở.
+**Bước thử (sau cổng 2).** Mỗi cửa sổ (số `#` trong log) chỉ đo **một lần**, ở **lần chạm bong bóng đầu tiên**. Vì vậy **không chạm bong bóng trước khi đã mở app cần đo**.
+1. **Lần đo 1 (app A), gộp với T1:**
+   - Cắm cáp, chờ bong bóng hiện. **Chưa chạm.**
+   - Kiểm T1 bằng mắt: CarPlay gốc dùng bình thường, bong bóng đỏ, không che giao diện. Có dấu hiệu không an toàn thì dừng.
+   - Trên iPhone: **mở khoá máy và mở app A** (ví dụ Bản đồ), để app A **đang hiện trên màn hình iPhone**.
+   - Chạm bong bóng trên xe **một lần**. Kiểm: không mở chia đôi, CarPlay gốc vẫn dùng được (đây cũng là phần kiểm khoá của T1).
+   - Nếu lỡ chạm trước khi mở app A: lần đo đó không dùng được. Rút cáp, cắm lại, chờ bong bóng mới (số `#` mới), rồi làm lại bước 1.
+2. **Lần đo 2 (app B, cửa sổ mới):** rút cáp, cắm lại, chờ bong bóng hiện (log có `[window] #n san sang` với số `#` mới). **Chưa chạm.** Mở app B **khác app A** trên iPhone, để B đang hiện. Chạm bong bóng **một lần**.
+3. Gửi file log. Ghi lại tên app A và app B đã mở.
 
 **Đọc kết quả:** mỗi lần đo có một khối `SC-038 DO KHO lan k` kết thúc bằng `KET LUAN KHOI`:
 - `DU` chỉ đúng trong khối đó. **Kết luận A chỉ đạt khi có 2 khối DU với 2 app phía trước khác nhau, trên 2 cửa sổ khác nhau**, và app phía trước trong log đúng là app anh đã mở.
-- `MO HO`: thiếu bằng chứng (ví dụ không xác định được app phía trước, thiếu mẫu "chưa chạy", có mẫu KHONG RO, nhiều scene). Thiếu khối, lặp cùng app hoặc không xác nhận được app cũng là MO HO.
+- `MO HO`: thiếu bằng chứng (ví dụ không xác định được app phía trước, thiếu mẫu "chưa chạy", có mẫu KHONG RO, nhiều scene, không ghép được scene, khối dở dang hoặc hết ngân sách đọc). Thiếu khối, lặp cùng app hoặc không xác nhận được app cũng là MO HO.
 - `SAI`: có trường LECH trên mẫu ổn định.
-- `BAT THUONG`: phép đo làm phát sinh tiến trình/scene ngoài dự kiến. **Dừng và báo lại.**
+- `BAT THUONG`: quan sát thấy thay đổi ngoài dự kiến (ví dụ app "chưa chạy" có tiến trình sau lời gọi). Chỉ ghi nhận **có thay đổi**, không suy ra phép đo gây ra. SplitCar tự dừng các lần gọi còn lại trong khối. **Dừng thử và báo lại.**
 - Kết quả DU **không** có nghĩa là có thể mở khoá hay gọi tạo scene; giai đoạn B cần hồ sơ riêng.
 
 Dừng ngay nếu thấy LOP PHU KHONG AN TOAN, che CarPlay, khoá sai, crash/respring.
+
+**Giới hạn chi phí của mỗi lần đo (0.2.5-10):**
+- Tối đa 3000 lần đọc getter cho cả lần đo. Vượt thì dừng, ghi "HET NGAN SACH", khối là MO HO.
+- Duyệt tối đa 400 app.
+- Mỗi mẫu dương đếm tối đa 200 scene.
+- Gọi ứng viên tối đa 4 lần, theo thứ tự: app phía trước, các app khác, mẫu "chưa chạy" **cuối cùng**.
+- Danh sách lý do "KHONG RO" tối đa 8 mục, gộp ngay khi thu.
+- Dòng `KET LUAN KHOI` ghi số lần gọi và số lần đọc.
 

@@ -725,3 +725,41 @@ Quy chế 2.0 được chủ dự án phê duyệt và có hiệu lực từ 14/
 - Workflow không đổi, nên test chạy độc lập (giống `diag_core_test.c`).
 
 **Thử trên xe:** chưa thử. Chỉ thử sau cổng 2.
+
+### NV-03A vòng 2 — sửa theo rà soát vòng 1 của Codex (Claude, 16/12/2026)
+
+**Căn cứ:** PR #8, review 6355265866 (R1–R6). Phạm vi giữ đúng NV-03A: không mở khoá, không đổi đường host hay `SCSplitWindow`.
+
+- **R1 — mẫu âm:**
+  - Tách ba trạng thái: *đọc được ra nil*, *không đọc được*, *có bằng chứng sống*.
+  - Thêm `SC38Get` trả về trạng thái đọc; `SC38PidOfApp` chỉ ghi NONE khi `processState` đọc được và bằng nil.
+  - Client của scene theo identity có ba trạng thái NONE / UNKNOWN / LIVE.
+  - KHONG RO thì mẫu âm là KHONG RO, **không** còn gộp vào BAT THUONG.
+  - Danh sách `runningApplications` không được dùng khi rỗng, hoặc mâu thuẫn với app có PID (kể cả app phía trước); khi đó bỏ mẫu âm ở `SC38PlanFinish`.
+  - Mẫu âm có danh tính được ghi là "tuổi chưa xác định".
+- **R2 — kiểm và dừng:**
+  - Thêm bộ chạy C `SC38RunPlan`: mỗi mẫu gọi ứng viên tối đa 1 lần.
+  - Ngay trước khi gọi, kiểm lại mẫu (`SC38Pre`): đúng lớp SBApplication, đúng bundle đã chọn, trạng thái tiến trình hợp vai trò. Mất điều kiện thì **không gọi**.
+  - Gặp BAT THUONG thì **dừng mọi lần gọi tiếp theo** và giữ cờ DA DUNG, kể cả khi kết luận là SAI.
+  - Mẫu âm được gọi cuối cùng.
+- **R3 — khối dở dang:**
+  - Toàn bộ bước xử lý từng mẫu nằm trong callback có `@try`.
+  - Mẫu chưa tới vẫn được điền sẵn, và được tính là KHONG RO.
+  - Có ngoại lệ ngoài phép đo, hoặc hết ngân sách, thì ghi "khối dở dang" và không cho ra ĐỦ. LECH hoặc BAT THUONG đã thấy vẫn được giữ.
+- **R4 — HUONG-DAN:**
+  - Gộp T1 vào lần đo A: kiểm T1 bằng mắt, **chưa chạm**; mở A rồi mới chạm lần đầu. Lỡ chạm trước thì lấy cửa sổ `#` mới.
+  - Bỏ chỉ dẫn xoá plist dựa vào đường dẫn.
+- **R5 — ghép scene:**
+  - Scene duy nhất trong `allScenes` phải trùng identifier với scene của handle; không ghép được thì KHONG RO.
+  - PID được đọc lại ở cuối khoảng quan sát.
+  - Chuỗi có NUL nhúng bị loại (`SC38StrLenOKN`).
+- **R6 — chi phí và log:**
+  - Ngân sách 3000 lần đọc getter mỗi lần đo; vượt thì dừng.
+  - Danh sách lý do "KHONG RO" tối đa 8 mục, gộp ngay khi thu.
+  - Khối metadata được lọc qua SC-036 trước cả hai kênh; dòng ứng viên tối đa 5; tổng ≤ 100.
+  - Các giới hạn được ghi trong HUONG-DAN và trong dòng kết luận.
+- **Test** `tests/sc038_core_test.c`:
+  - 97 phép kiểm, đạt với cc, c++, clang, clang++; đạt cả khi chạy với ASan và UBSan (gcc và g++).
+  - Thêm hồi quy R1, R2 (bộ chạy giả lập đếm số lần gọi), R3, R5, và ca ZERO mà Codex chỉ ra.
+  - Kiểm tra độ nhạy bắt được 39/39 lỗi cài vào bản sao.
+- **Thử trên xe:** chưa thử.
