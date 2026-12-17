@@ -858,3 +858,33 @@ Quy chế 2.0 được chủ dự án phê duyệt và có hiệu lực từ 14/
   - Cập nhật 3 ca cũ theo hành vi R4 đã duyệt: phía trước không đạt thì dừng.
 - **Kiểm tra độ nhạy:** bắt 94/94 lỗi cài vào bản sao.
 - **Thử trên xe:** chưa thử.
+
+### NV-03A.1 sửa tập trung R3a/R3b sau vòng 2 (Claude, 17/12/2026)
+
+**Căn cứ:** quyết định của anh Đạt ngày 17/12/2026 (Bơ ghi lên PR #10), theo review 6387886305 của Codex tại Head `442e97da852d`. Chỉ sửa R3a/R3b và hồi quy tương ứng. Không mở vòng 3, không mở rộng phạm vi, vẫn đúng 5 file đã duyệt.
+
+- **R3a — giữ bằng chứng sống khi ảnh sau đứt giữa chừng:**
+  - Hàm mới `SC38SnapPostLive`, **chỉ dùng cho ảnh sau**. Phần tử đã ghi đủ (client khác nil; bundle, PID, identifier hợp lệ) của bundle mẫu âm cho YES ngay. Kết quả này được giữ dù phần tử sau đó lỗi, hết ngân sách hay ném ngoại lệ.
+  - Kết luận vắng mặt (NO) vẫn đòi ảnh trọn vẹn.
+  - Ảnh trước vẫn dùng `SC38SnapLive`, giữ nguyên tiêu chí cũ (ảnh thiếu thì KHONG RO).
+  - Mẫu nào có bằng chứng này thì: BẤT THƯỜNG, ĐÃ DỪNG, không gọi thêm.
+- **R3b — tách hai cờ bằng chứng trên cùng mẫu:**
+  - `SC38SampleLechEvidence`: điều kiện giống hệt nhánh LECH của `SC38Classify` (mẫu dương, đã gọi, PID ổn định, identity khác nil và đúng lớp, có trường MISMATCH).
+  - `SC38SampleNegLiveEvidence`: đã gọi và ảnh sau thấy mẫu âm sống.
+  - `SC38BlockVerdict` bật hai cờ độc lập, nên mẫu vừa LECH vừa thấy âm sống cho kết quả **SAI kèm BẤT THƯỜNG và ĐÃ DỪNG**. Không suy ra LECH từ mẫu PID không ổn định hoặc identity sai lớp.
+  - Log từng mẫu ghi thêm "(dong thoi LECH xac thuc)" khi kết quả phân loại là BẤT THƯỜNG nhưng có LECH.
+- **Ghi nhận điều chỉnh kỳ vọng test ở vòng 1 (AGENTS.md 4.1).** Đây là điều chỉnh kỳ vọng do hành vi R4/R1 đã duyệt, không phải đổi tiêu chí an toàn; tiêu chí an toàn giữ nguyên.
+
+  | Ca | Kỳ vọng cũ (`be7145e`) | Kỳ vọng mới (`442e97d`) | Lý do |
+  |---|---|---|---|
+  | R2.1 "phía trước mất tiến trình lúc đọc cuối" | không gọi mẫu đó, vẫn gọi mẫu âm (`calls = 1`) | không gọi, **dừng cả khối** (`calls = 0`, mẫu âm `notRun`) | R4: phía trước mất điều kiện thì dừng |
+  | R2.1 "phía trước PID 0 lúc đọc cuối" | `calls = 1` | `calls = 0`, mẫu âm `notRun` | R4 |
+  | R2 "SAI vẫn giữ cờ dừng" | LECH ở mẫu phía trước, thứ tự [trước, âm, khác], `calls = 2` | LECH chuyển sang mẫu khác, thứ tự [trước, khác, âm], `calls = 3`; vẫn SAI + DỪNG + BẤT THƯỜNG | R4: phía trước không đạt thì dừng ngay, nên muốn kiểm SAI kèm BẤT THƯỜNG phải đặt LECH ở mẫu khác |
+  | A1 "phần tử không phải app" (2 ca) | trạng thái hiển thị KHONG RO | NO/NO | R1: mọi phần tử phải có trạng thái hiển thị, nếu không nguồn 2 KHONG RO |
+
+- **Test:**
+  - 228/228 với cc, c++, clang và clang++; ASan và UBSan với gcc và g++.
+  - Thêm đối chứng 5 ca của Codex, chạy qua hàm của ảnh sau: cả 5 ca cho mẫu âm không được gọi, BẤT THƯỜNG, ĐÃ DỪNG; ca 3 có thêm LECH và SAI.
+  - Thêm ca cho `SC38SnapPostLive` (ảnh thiếu có/không có bằng chứng, ảnh đủ vắng mặt, phần tử chưa xác thực), ca ảnh trước giữ tiêu chí cũ, và ca LECH không suy ra từ mẫu không ổn định, identity sai lớp, mẫu chưa gọi, mẫu âm.
+- **Kiểm tra độ nhạy:** 103/104. Đột biến còn lọt là bỏ dòng cờ BẤT THƯỜNG độc lập; đột biến này **tương đương**, vì `SC38Classify` đã trả BẤT THƯỜNG trước tiên với cùng điều kiện. Dòng đó vẫn được giữ để hai cờ tường minh.
+- **Thử trên xe:** chưa thử. **CI:** xem PR.

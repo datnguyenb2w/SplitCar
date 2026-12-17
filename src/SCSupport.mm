@@ -228,6 +228,18 @@ static inline SC38Outcome SC38Classify(const SC38Sample *s)
     return SC38_S_OK;
 }
 
+// NV-03A.1 R3b: hai co bang chung DOC LAP tren cung mau (khong de ket qua phan loai duy nhat che mat nhau).
+// LECH xac thuc: cung dieu kien nhu SC38Classify (mau duong, da goi, PID on dinh, identity hop le) va co truong MISMATCH.
+static inline int SC38SampleLechEvidence(const SC38Sample *s)
+{
+    if (s->role == SC38_ROLE_NEG || s->notRun || s->precheckFail || !s->called) return 0;
+    if (!s->pidStable || !s->identityPresent || !s->identityTyped) return 0;
+    for (int i = 0; i < 4; i++) if (s->f[i] == SC38_CMP_MISMATCH) return 1;
+    return 0;
+}
+// Bang chung song cua mau am trong anh sau loi goi nay.
+static inline int SC38SampleNegLiveEvidence(const SC38Sample *s) { return s->called && s->negSeenLive == SC38_TRI_YES; }
+
 // Bo chay ke hoach: moi mau toi da MOT lan goi ung vien; kiem lai truoc khi goi; dung khi BAT THUONG.
 // R2.1: pre thuc hien LAN DOC TRANG THAI CUOI truoc goi; chinh ket qua do vua la dieu kien goi (quyet dinh o
 // day, theo vai tro) vua la du lieu "truoc" truyen cho meas. meas KHONG duoc doc lai truoc khi goi ung vien,
@@ -290,6 +302,9 @@ static inline SC38Verdict SC38BlockVerdict(const SC38Sample *s, int n, int trunc
         if (o == SC38_S_LECH) fl |= SC38F_LECH;
         else if (o == SC38_S_ANOMALY) fl |= SC38F_ANOMALY;
         else if (o == SC38_S_UNCLEAR || o == SC38_N_UNCLEAR) fl |= SC38F_UNCLEAR;
+        // R3b: LECH va bang chung song cua mau am ghi doc lap -> SAI kem BAT THUONG, khong mat co nao
+        if (SC38SampleLechEvidence(&s[i])) fl |= SC38F_LECH;
+        if (SC38SampleNegLiveEvidence(&s[i])) fl |= SC38F_ANOMALY;
         if (s[i].notRun || s[i].stoppedHere) fl |= SC38F_STOPPED; // R2.3: ca khi mau dung la mau cuoi
         if (s[i].role == SC38_ROLE_FRONT) { haveFront++; if (o == SC38_S_OK) frontOK++; }
         if (s[i].role == SC38_ROLE_NEG) { haveNeg++; if (o == SC38_N_NIL || o == SC38_N_OLD) negOK++; }
@@ -436,6 +451,16 @@ static inline SC38Tri SC38SnapLive(const SC38Snap *s, const char *b)
 {
     if (!SC38SnapComplete(s) || !SC38StrLenOK(b)) return SC38_TRI_UNKNOWN;
     return SC38SnapCount(s, b, NULL) ? SC38_TRI_YES : SC38_TRI_NO;
+}
+
+// NV-03A.1 R3a: CHI dung cho anh SAU loi goi. Bang chung duong da xac thuc (phan tu da ghi du: client khac nil,
+// bundle, PID, identifier hop le) cua bundle b duoc giu ca khi phan tu sau do loi / het ngan sach / nem ngoai le.
+// Vang mat (NO) van doi anh tron ven. Anh TRUOC van dung SC38SnapLive (khong doi tieu chi).
+static inline SC38Tri SC38SnapPostLive(const SC38Snap *s, const char *b)
+{
+    if (!s || !SC38StrLenOK(b)) return SC38_TRI_UNKNOWN;
+    if (SC38SnapCount(s, b, NULL)) return SC38_TRI_YES;
+    return SC38SnapComplete(s) ? SC38_TRI_NO : SC38_TRI_UNKNOWN;
 }
 
 // Nguon 2 cho app phia truoc: phan tu ung dung, hien thi (fg) va khong bi che. Can anh tron ven va du trang thai hien thi.
@@ -1191,7 +1216,7 @@ static void SC38Measure(void *ctxp, int i, SC38PidState before, long long pidBef
             {
                 NSString *postType = nil, *postBad = nil;
                 SC38TakeSnap(c.manager, post, role == SC38_ROLE_FRONT, c, &postType, &postBad);
-                if (c.negBid) s->negSeenLive = SC38SnapLive(post, c.negBid.UTF8String);
+                if (c.negBid) s->negSeenLive = SC38SnapPostLive(post, c.negBid.UTF8String); // R3a
                 if (role != SC38_ROLE_NEG)
                     s->uniqueScene = SC38SceneBind(c.preSnap, post, bid.UTF8String, pidAfter, sIdent.UTF8String, &s->multi);
                 if (role == SC38_ROLE_FRONT) s->frontStill = SC38FrontStill(post, bid.UTF8String, pidAfter);
@@ -1245,7 +1270,8 @@ static void SC38Measure(void *ctxp, int i, SC38PidState before, long long pidBef
         [c.lines addObject:[NSString stringWithFormat:@"  [%s] %@ LOI: %@", label, SCStr(bid), e.name]];
     }
     s->role = role;
-    [c.lines addObject:[NSString stringWithFormat:@"    => %s", SC38OutcomeName(SC38Classify(s))]];
+    [c.lines addObject:[NSString stringWithFormat:@"    => %s%s", SC38OutcomeName(SC38Classify(s)),
+                        (SC38Classify(s) != SC38_S_LECH && SC38SampleLechEvidence(s)) ? " (dong thoi LECH xac thuc)" : ""]];
 }
 
 void SCSceneIdentityDryRun(void)

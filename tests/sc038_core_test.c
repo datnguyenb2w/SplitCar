@@ -919,6 +919,76 @@ static void test_v1_r4_front_gate(void)
     CHECK(f.calls == 2 && !info.frontStop && out[1].precheckFail && out[2].called, "V1-R4 mau khac mat dieu kien khong dung khoi");
 }
 
+// Vong 2 (review 6387886305) R3a/R3b: tu anh sau loi -> co bang chung; LECH va bang chung song doc lap
+static void test_v2_r3ab(void)
+{
+    SC38Role roles[3] = { SC38_ROLE_FRONT, SC38_ROLE_OTHER, SC38_ROLE_NEG };
+    const char *nm[5] = { "loi phan tu", "het ngan sach", "ngoai le", "anh du + LECH cung mau", "chi bang chung song" };
+    for (int k = 0; k < 5; k++)
+    {
+        SC38Snap *p = snap_new(k == 4 ? 1 : 2);
+        SC38SnapPut(p, 0, "com.n", 42, "n", 1, SC38_TRI_UNKNOWN, SC38_TRI_UNKNOWN);
+        if (k < 3) SC38SnapFail(p, k == 0 ? SC38_SNAP_ELEM : k == 1 ? SC38_SNAP_BUDGET : SC38_SNAP_EXC, SC38_EL_NONE, 1);
+        else if (k == 3) SC38SnapPut(p, 1, "com.b", 101, "b", 1, SC38_TRI_UNKNOWN, SC38_TRI_UNKNOWN);
+        SC38SnapEnd(p);
+        FakeRun f;
+        memset(&f, 0, sizeof(f));
+        fake_defaults(&f, roles, 3);
+        f.res[0] = pos(roles[0]); f.res[1] = pos(roles[1]); f.res[2] = neg(0);
+        f.res[1].negSeenLive = SC38SnapPostLive(p, "com.n"); // R3a: dung ham cua anh sau (nhu ObjC)
+        if (k < 3) f.res[1].uniqueScene = SC38_CMP_UNKNOWN;
+        if (k == 3) f.res[1].f[0] = SC38_CMP_MISMATCH;
+        if (k == 1) f.pre[2] = 0;
+        SC38Sample out[3];
+        SC38RunInfo info;
+        unsigned fl = 0;
+        SC38RunPlan(roles, f.prePid, 3, fake_pre, fake_meas, &f, out, &info);
+        SC38Verdict v = SC38BlockVerdict(out, 3, 0, k == 1, &fl);
+        char msg[96];
+        snprintf(msg, sizeof msg, "V2-R3 ca %d (%s): khong goi am, BAT THUONG, DA DUNG", k, nm[k]);
+        CHECK(!out[2].called && f.calls == 2 && (fl & SC38F_ANOMALY) && (fl & SC38F_STOPPED), msg);
+        snprintf(msg, sizeof msg, "V2-R3 ca %d (%s): LECH/SAI dung ky vong", k, nm[k]);
+        CHECK(k == 3 ? ((fl & SC38F_LECH) && v == SC38_V_SAI) : (!(fl & SC38F_LECH) && v == SC38_V_BATTHUONG), msg);
+        free(p);
+    }
+
+    // SC38SnapPostLive: vang mat van doi anh tron ven; tieu chi anh truoc (SC38SnapLive) khong doi
+    SC38Snap *s = snap_new(2);
+    SC38SnapPut(s, 0, "com.n", 42, "n", 1, SC38_TRI_NO, SC38_TRI_NO);
+    SC38SnapFail(s, SC38_SNAP_EXC, SC38_EL_NONE, 1);
+    CHECK(SC38SnapPostLive(s, "com.n") == SC38_TRI_YES, "V2-R3a anh sau thieu, co bang chung duong -> YES");
+    CHECK(SC38SnapPostLive(s, "com.x") == SC38_TRI_UNKNOWN, "V2-R3a anh sau thieu, khong thay -> KHONG RO (khong chung nhan vang mat)");
+    CHECK(SC38SnapLive(s, "com.n") == SC38_TRI_UNKNOWN, "V2-R3a anh truoc giu tieu chi cu (thieu -> KHONG RO)");
+    CHECK(SC38SnapPostLive(s, "") == SC38_TRI_UNKNOWN && SC38SnapPostLive(NULL, "com.n") == SC38_TRI_UNKNOWN, "V2-R3a bundle/anh khong hop le -> KHONG RO");
+    free(s);
+    s = snap_new(1);
+    SC38SnapPut(s, 0, "com.b", 101, "b", 1, SC38_TRI_NO, SC38_TRI_NO);
+    SC38SnapEnd(s);
+    CHECK(SC38SnapPostLive(s, "com.n") == SC38_TRI_NO, "V2-R3a anh sau tron ven, vang mat -> NO");
+    free(s);
+    s = snap_new(2);
+    SC38SnapPut(s, 0, "com.b", 101, "b", 1, SC38_TRI_NO, SC38_TRI_NO);
+    SC38SnapPut(s, 1, "com.n", 0, "n", 1, SC38_TRI_NO, SC38_TRI_NO); // PID khong hop le -> khong ghi
+    SC38SnapEnd(s);
+    CHECK(SC38SnapPostLive(s, "com.n") == SC38_TRI_UNKNOWN, "V2-R3a phan tu chua xac thuc khong tinh la bang chung");
+    free(s);
+
+    // R3b: khong suy LECH tu mau khong on dinh; LECH ca khi ket qua phan loai la BAT THUONG
+    SC38Sample a = pos(SC38_ROLE_OTHER);
+    a.f[2] = SC38_CMP_MISMATCH; a.negSeenLive = SC38_TRI_YES; a.pidStable = 0;
+    SC38Sample x[3] = { pos(SC38_ROLE_FRONT), a, neg(0) };
+    unsigned fl = 0;
+    CHECK(SC38BlockVerdict(x, 3, 0, 0, &fl) == SC38_V_BATTHUONG && !(fl & SC38F_LECH) && (fl & SC38F_ANOMALY), "V2-R3b PID khong on dinh -> khong LECH, van BAT THUONG");
+    a.pidStable = 1; a.identityTyped = 0; x[1] = a;
+    CHECK(SC38BlockVerdict(x, 3, 0, 0, &fl) == SC38_V_BATTHUONG && !(fl & SC38F_LECH), "V2-R3b identity sai lop -> khong LECH");
+    a.identityTyped = 1; x[1] = a;
+    CHECK(SC38Classify(&a) == SC38_S_ANOMALY && SC38BlockVerdict(x, 3, 0, 0, &fl) == SC38_V_SAI && (fl & SC38F_LECH) && (fl & SC38F_ANOMALY), "V2-R3b LECH + song -> SAI kem BAT THUONG");
+    a.negSeenLive = SC38_TRI_YES; a.called = 0; x[1] = a;
+    CHECK(!SC38SampleNegLiveEvidence(&a) && !SC38SampleLechEvidence(&a), "V2-R3b khong goi -> khong co bang chung");
+    SC38Sample m = neg(1); m.f[0] = SC38_CMP_MISMATCH; m.pidStable = 1; // du dieu kien khac, chi khac vai tro
+    CHECK(!SC38SampleLechEvidence(&m), "V2-R3b mau am khong co LECH");
+}
+
 int main(void)
 {
     test_pid_and_strings();
@@ -939,6 +1009,7 @@ int main(void)
     test_v1_r2_front_still();
     test_v1_r3_neg_post();
     test_v1_r4_front_gate();
+    test_v2_r3ab();
     printf("sc038_core_test: %d/%d dat\n", gTotal - gFail, gTotal);
     return gFail ? 1 : 0;
 }
