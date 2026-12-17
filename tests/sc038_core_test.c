@@ -27,6 +27,7 @@ static SC38Sample pos(SC38Role role)
     s.role = role; s.called = 1;
     s.identityPresent = 1; s.identityTyped = 1; s.pidStable = 1; s.multi = SC38_MULTI_ONE; s.uniqueScene = SC38_CMP_MATCH;
     for (int i = 0; i < 4; i++) s.f[i] = SC38_CMP_MATCH;
+    s.frontStill = 1; s.negSeenLive = SC38_TRI_NO; // NV-03A.1 R2/R3: anh sau xac nhan
     return s;
 }
 
@@ -37,6 +38,7 @@ static SC38Sample neg(int present)
     s.role = SC38_ROLE_NEG; s.called = 1;
     s.identityPresent = present; s.identityTyped = present;
     s.negBefore = SC38_PID_NONE; s.negAfter = SC38_PID_NONE; s.negClient = SC38_CLIENT_NONE;
+    s.negSeenLive = SC38_TRI_NO;
     return s;
 }
 
@@ -305,7 +307,7 @@ static void test_r2_runner(void)
     memset(&f, 0, sizeof(f));
     fake_defaults(&f, roles, 3);
     f.res[0] = pos(SC38_ROLE_FRONT); f.res[1] = neg(0); f.res[1].negAfter = SC38_PID_OK; f.res[2] = pos(SC38_ROLE_OTHER);
-    SC38RunPlan(roles, 3, fake_pre, fake_meas, &f, out, &info);
+    SC38RunPlan(roles, f.prePid, 3, fake_pre, fake_meas, &f, out, &info);
     CHECK(f.calls == 2 && info.calls == 2, "R2 dung sau bat thuong: chi 2 lan goi");
     CHECK(info.stopped && info.stoppedAfter == 1 && info.notRun == 1 && out[2].notRun, "R2 mau sau danh dau khong chay");
     CHECK(SC38BlockVerdict(out, 3, 0, 0, &fl) == SC38_V_BATTHUONG && (fl & SC38F_STOPPED), "R2 khoi BAT THUONG, co DA DUNG");
@@ -315,23 +317,26 @@ static void test_r2_runner(void)
     fake_defaults(&f, roles, 3);
     f.pre[1] = 0;
     f.res[0] = pos(SC38_ROLE_FRONT); f.res[2] = pos(SC38_ROLE_OTHER);
-    SC38RunPlan(roles, 3, fake_pre, fake_meas, &f, out, &info);
+    SC38RunPlan(roles, f.prePid, 3, fake_pre, fake_meas, &f, out, &info);
     CHECK(f.calls == 2 && info.precheckFail == 1 && out[1].precheckFail && !out[1].called, "R2 am mat dieu kien -> khong goi");
     CHECK(SC38Classify(&out[1]) == SC38_N_UNCLEAR && SC38BlockVerdict(out, 3, 0, 0, &fl) == SC38_V_MOHO, "R2 thieu bang chung -> MO HO");
 
-    // SAI va BAT THUONG cung luc: ket luan SAI nhung van giu co dung
+    // SAI va BAT THUONG cung luc: ket luan SAI nhung van giu co dung.
+    // (NV-03A.1 R4: front khong dat thi dung ngay, nen LECH dat o mau khac; thu tu [front, khac, am])
+    SC38Role rolesFOA[3] = { SC38_ROLE_FRONT, SC38_ROLE_OTHER, SC38_ROLE_NEG };
     memset(&f, 0, sizeof(f));
-    fake_defaults(&f, roles, 3);
-    f.res[0] = pos(SC38_ROLE_FRONT); f.res[0].f[1] = SC38_CMP_MISMATCH;
-    f.res[1] = neg(0); f.res[1].negAfter = SC38_PID_OK; f.res[2] = pos(SC38_ROLE_OTHER);
-    SC38RunPlan(roles, 3, fake_pre, fake_meas, &f, out, &info);
-    CHECK(f.calls == 2 && SC38BlockVerdict(out, 3, 0, 0, &fl) == SC38_V_SAI && (fl & SC38F_STOPPED) && (fl & SC38F_ANOMALY), "R2 SAI van giu co dung");
+    fake_defaults(&f, rolesFOA, 3);
+    f.res[0] = pos(SC38_ROLE_FRONT);
+    f.res[1] = pos(SC38_ROLE_OTHER); f.res[1].f[1] = SC38_CMP_MISMATCH;
+    f.res[2] = neg(0); f.res[2].negAfter = SC38_PID_OK;
+    SC38RunPlan(rolesFOA, f.prePid, 3, fake_pre, fake_meas, &f, out, &info);
+    CHECK(f.calls == 3 && SC38BlockVerdict(out, 3, 0, 0, &fl) == SC38_V_SAI && (fl & SC38F_STOPPED) && (fl & SC38F_ANOMALY), "R2 SAI van giu co dung");
 
     // Binh thuong: goi moi mau dung mot lan, pre duoc goi truoc moi lan
     memset(&f, 0, sizeof(f));
     fake_defaults(&f, roles, 3);
     f.res[0] = pos(SC38_ROLE_FRONT); f.res[1] = neg(0); f.res[2] = pos(SC38_ROLE_OTHER);
-    SC38RunPlan(roles, 3, fake_pre, fake_meas, &f, out, &info);
+    SC38RunPlan(roles, f.prePid, 3, fake_pre, fake_meas, &f, out, &info);
     CHECK(f.calls == 3 && f.preCalls == 3 && !info.stopped && SC38BlockVerdict(out, 3, 0, 0, &fl) == SC38_V_DU, "R2 binh thuong -> 3 lan goi, DU");
     // bo chay ghi de vai tro theo ke hoach (mau gia lap tra sai vai tro khong lam lech)
     CHECK(out[1].role == SC38_ROLE_NEG && out[2].role == SC38_ROLE_OTHER, "R2 vai tro theo ke hoach");
@@ -388,7 +393,7 @@ static void test_r21_last_read_gates_call(void)
     fake_defaults(&f, roles, 2);
     f.res[0] = pos(SC38_ROLE_FRONT); f.res[1] = neg(0);
     f.preState[1] = SC38_PID_UNKNOWN;
-    SC38RunPlan(roles, 2, fake_pre, fake_meas, &f, out, &info);
+    SC38RunPlan(roles, f.prePid, 2, fake_pre, fake_meas, &f, out, &info);
     CHECK(f.calls == 1 && info.calls == 1 && out[1].precheckFail && !out[1].called, "R2.1 am lan doc cuoi KHONG RO -> khong goi");
     CHECK(SC38BlockVerdict(out, 2, 0, 0, &fl) == SC38_V_MOHO, "R2.1 am khong goi -> MO HO");
 
@@ -397,7 +402,7 @@ static void test_r21_last_read_gates_call(void)
     fake_defaults(&f, roles, 2);
     f.res[0] = pos(SC38_ROLE_FRONT); f.res[1] = neg(0);
     f.preState[1] = SC38_PID_OK; f.prePid[1] = 77;
-    SC38RunPlan(roles, 2, fake_pre, fake_meas, &f, out, &info);
+    SC38RunPlan(roles, f.prePid, 2, fake_pre, fake_meas, &f, out, &info);
     CHECK(f.calls == 1 && out[1].precheckFail && SC38BlockVerdict(out, 2, 0, 0, &fl) == SC38_V_MOHO, "R2.1 am co tien trinh luc doc cuoi -> khong goi, MO HO");
 
     // Mau duong: lan doc cuoi khong co tien trinh / PID khong hop le -> khong goi
@@ -405,20 +410,20 @@ static void test_r21_last_read_gates_call(void)
     fake_defaults(&f, roles, 2);
     f.res[0] = pos(SC38_ROLE_FRONT); f.res[1] = neg(0);
     f.preState[0] = SC38_PID_NONE;
-    SC38RunPlan(roles, 2, fake_pre, fake_meas, &f, out, &info);
-    CHECK(f.calls == 1 && out[0].precheckFail && !out[0].called, "R2.1 duong mat tien trinh luc doc cuoi -> khong goi");
+    SC38RunPlan(roles, f.prePid, 2, fake_pre, fake_meas, &f, out, &info);
+    CHECK(f.calls == 0 && out[0].precheckFail && !out[0].called && out[1].notRun, "R2.1 front mat tien trinh luc doc cuoi -> khong goi, dung ca khoi (R4)");
     memset(&f, 0, sizeof(f));
     fake_defaults(&f, roles, 2);
     f.res[0] = pos(SC38_ROLE_FRONT); f.res[1] = neg(0);
     f.prePid[0] = 0;
-    SC38RunPlan(roles, 2, fake_pre, fake_meas, &f, out, &info);
-    CHECK(f.calls == 1 && out[0].precheckFail, "R2.1 duong PID 0 luc doc cuoi -> khong goi");
+    SC38RunPlan(roles, f.prePid, 2, fake_pre, fake_meas, &f, out, &info);
+    CHECK(f.calls == 0 && out[0].precheckFail && out[1].notRun, "R2.1 front PID 0 luc doc cuoi -> khong goi, dung ca khoi (R4)");
 
     // meas nhan dung ket qua cua lan doc cuoi lam du lieu "truoc" (khong doc lai)
     memset(&f, 0, sizeof(f));
     fake_defaults(&f, roles, 2);
     f.res[0] = pos(SC38_ROLE_FRONT); f.res[1] = neg(0);
-    SC38RunPlan(roles, 2, fake_pre, fake_meas, &f, out, &info);
+    SC38RunPlan(roles, f.prePid, 2, fake_pre, fake_meas, &f, out, &info);
     CHECK(f.calls == 2 && f.gotBefore[0] == SC38_PID_OK && f.gotPid[0] == 100 && f.gotBefore[1] == SC38_PID_NONE, "R2.1 truoc = lan doc cuoi");
     CHECK(SC38BlockVerdict(out, 2, 0, 0, &fl) == SC38_V_DU, "R2.1 ca hop le giu nguyen DU");
 
@@ -427,10 +432,10 @@ static void test_r21_last_read_gates_call(void)
     fake_defaults(&f, roles, 2);
     f.res[0] = pos(SC38_ROLE_FRONT); f.res[1] = neg(0);
     f.res[1].called = 1; f.noTouch[1] = 1;
-    SC38RunPlan(roles, 2, fake_pre, fake_meas, &f, out, &info);
+    SC38RunPlan(roles, f.prePid, 2, fake_pre, fake_meas, &f, out, &info);
     CHECK(info.calls == 1 && !out[1].called && SC38BlockVerdict(out, 2, 0, 0, &fl) == SC38_V_MOHO, "R2.1 chi dem lan cham that");
-    CHECK(!SC38PreAllows(SC38_ROLE_NEG, SC38_PID_UNKNOWN, 0) && !SC38PreAllows(SC38_ROLE_OTHER, SC38_PID_OK, -1) &&
-          SC38PreAllows(SC38_ROLE_NEG, SC38_PID_NONE, 0) && SC38PreAllows(SC38_ROLE_OTHER, SC38_PID_OK, 5), "R2.1 dieu kien goi theo vai tro");
+    CHECK(!SC38PreAllows(SC38_ROLE_NEG, SC38_PID_UNKNOWN, 0, 0) && !SC38PreAllows(SC38_ROLE_OTHER, SC38_PID_OK, -1, -1) &&
+          SC38PreAllows(SC38_ROLE_NEG, SC38_PID_NONE, 0, 0) && SC38PreAllows(SC38_ROLE_OTHER, SC38_PID_OK, 5, 5), "R2.1 dieu kien goi theo vai tro");
 
     // Doi chung Codex: mau am co du lieu "truoc" KHONG RO khong the ra DU (phong ve o lop phan loai)
     SC38Sample x[2] = { pos(SC38_ROLE_FRONT), neg(0) };
@@ -467,7 +472,7 @@ static void test_r22_evidence_survives_exception(void)
     memset(&f, 0, sizeof(f));
     fake_defaults(&f, roles, 2);
     f.res[0] = pos(SC38_ROLE_FRONT); f.res[1] = neg(0); f.res[1].negAfter = SC38_PID_OK; f.res[1].threw = 1;
-    SC38RunPlan(roles, 2, fake_pre, fake_meas, &f, out, &info);
+    SC38RunPlan(roles, f.prePid, 2, fake_pre, fake_meas, &f, out, &info);
     CHECK(SC38BlockVerdict(out, 2, 0, 0, &fl) == SC38_V_BATTHUONG && (fl & SC38F_ANOMALY) && info.stopped, "R2.2 giu PID quan sat duoc qua ngoai le");
 }
 
@@ -482,20 +487,20 @@ static void test_r23_stop_flag_last(void)
     memset(&f, 0, sizeof(f));
     fake_defaults(&f, roles, 2);
     f.res[0] = pos(SC38_ROLE_FRONT); f.res[1] = neg(0); f.res[1].negAfter = SC38_PID_OK;
-    SC38RunPlan(roles, 2, fake_pre, fake_meas, &f, out, &info);
+    SC38RunPlan(roles, f.prePid, 2, fake_pre, fake_meas, &f, out, &info);
     CHECK(info.stopped && info.notRun == 0 && out[1].stoppedHere, "R2.3 am cuoi bat thuong -> danh dau dung tai mau");
     CHECK(SC38BlockVerdict(out, 2, 0, 0, &fl) == SC38_V_BATTHUONG && (fl & SC38F_STOPPED) && (fl & SC38F_ANOMALY), "R2.3 co DA DUNG khi am o cuoi");
     // kem SAI
     memset(&f, 0, sizeof(f));
     fake_defaults(&f, roles, 2);
     f.res[0] = pos(SC38_ROLE_FRONT); f.res[0].f[0] = SC38_CMP_MISMATCH; f.res[1] = neg(0); f.res[1].negAfter = SC38_PID_OK;
-    SC38RunPlan(roles, 2, fake_pre, fake_meas, &f, out, &info);
+    SC38RunPlan(roles, f.prePid, 2, fake_pre, fake_meas, &f, out, &info);
     CHECK(SC38BlockVerdict(out, 2, 0, 0, &fl) == SC38_V_SAI && (fl & SC38F_STOPPED), "R2.3 SAI + am cuoi bat thuong -> van co DA DUNG");
     // khong bat thuong -> khong co co dung
     memset(&f, 0, sizeof(f));
     fake_defaults(&f, roles, 2);
     f.res[0] = pos(SC38_ROLE_FRONT); f.res[1] = neg(0);
-    SC38RunPlan(roles, 2, fake_pre, fake_meas, &f, out, &info);
+    SC38RunPlan(roles, f.prePid, 2, fake_pre, fake_meas, &f, out, &info);
     CHECK(!info.stopped && SC38BlockVerdict(out, 2, 0, 0, &fl) == SC38_V_DU && !(fl & SC38F_STOPPED), "R2.3 binh thuong -> khong co DA DUNG");
 }
 
@@ -514,7 +519,7 @@ static void test_a1_snapshot(void)
     CHECK(s->status == SC38_SNAP_OK && !SC38SnapComplete(s), "A1 anh chua du phan tu -> chua tron ven");
     CHECK(SC38SnapPut(s, 0, "com.a", 10, "sceneID:com.a-default", 1, SC38_TRI_YES, SC38_TRI_NO), "A1 them phan tu 1");
     CHECK(SC38SnapPut(s, 1, "com.b", 11, "sceneID:com.b-default", 1, SC38_TRI_NO, SC38_TRI_NO), "A1 them phan tu 2");
-    CHECK(SC38SnapPut(s, 2, "com.sys", 12, "sceneID:sys", 0, SC38_TRI_UNKNOWN, SC38_TRI_UNKNOWN), "A1 them phan tu khong phai app");
+    CHECK(SC38SnapPut(s, 2, "com.sys", 12, "sceneID:sys", 0, SC38_TRI_NO, SC38_TRI_NO), "A1 them phan tu khong phai app");
     SC38SnapEnd(s);
     CHECK(SC38SnapComplete(s) && !s->fgIncomplete, "A1 anh tron ven");
     int idx = -1;
@@ -586,7 +591,7 @@ static void test_a1_foreground(void)
     int idx = -1;
     SC38SnapPut(s, 0, "com.music", 10, "id-m", 1, SC38_TRI_YES, SC38_TRI_NO);
     SC38SnapPut(s, 1, "com.bg", 11, "id-b", 1, SC38_TRI_NO, SC38_TRI_NO);
-    SC38SnapPut(s, 2, "com.sys", 12, "id-s", 0, SC38_TRI_UNKNOWN, SC38_TRI_UNKNOWN);
+    SC38SnapPut(s, 2, "com.sys", 12, "id-s", 0, SC38_TRI_NO, SC38_TRI_NO);
     SC38SnapEnd(s);
     CHECK(SC38SnapForeground(s, &idx) == SC38_FG2_UNIQUE && idx == 0, "A1 nguon 2: dung 1 app hien thi");
     free(s);
@@ -750,6 +755,170 @@ static void test_a1_plan(void)
     CHECK(SC38PlanFeed(&p, &r) == SC38_PICK_NEG, "A1 am hop le ke tiep -> chon");
 }
 
+// ---- NV-03A.1 vong 1 (PR #10, review 6383333616): R1-R4
+
+static void test_v1_r1_display_role(void)
+{
+    SC38Snap *s;
+    int idx;
+    // man hinh khac (khong phai man hinh chinh) dang hien thi -> loai tru ro, app tren man hinh chinh van duy nhat
+    s = snap_new(2);
+    SC38SnapPutEx(s, 0, "com.a", 10, "id-a", SC38_TRI_YES, SC38_TRI_YES, SC38_TRI_YES, SC38_TRI_YES, SC38_TRI_NO);
+    SC38SnapPutEx(s, 1, "com.b", 11, "id-b", SC38_TRI_YES, SC38_TRI_NO, SC38_TRI_YES, SC38_TRI_YES, SC38_TRI_NO);
+    SC38SnapEnd(s);
+    CHECK(SC38SnapForeground(s, &idx) == SC38_FG2_UNIQUE && idx == 0, "V1-R1 sai man hinh bi loai");
+    free(s);
+    // chi co app tren man hinh khac -> 0 app tren man hinh chinh
+    s = snap_new(1);
+    SC38SnapPutEx(s, 0, "com.b", 11, "id-b", SC38_TRI_YES, SC38_TRI_NO, SC38_TRI_YES, SC38_TRI_YES, SC38_TRI_NO);
+    SC38SnapEnd(s);
+    CHECK(SC38SnapForeground(s, NULL) == SC38_FG2_ZERO, "V1-R1 app chi o man hinh khac -> 0");
+    free(s);
+    // sai vai tro -> loai
+    s = snap_new(1);
+    SC38SnapPutEx(s, 0, "com.a", 10, "id-a", SC38_TRI_YES, SC38_TRI_YES, SC38_TRI_NO, SC38_TRI_YES, SC38_TRI_NO);
+    SC38SnapEnd(s);
+    CHECK(SC38SnapForeground(s, NULL) == SC38_FG2_ZERO, "V1-R1 sai vai tro bi loai");
+    free(s);
+    // man hinh KHONG RO cua phan tu dang hien thi -> KHONG RO
+    s = snap_new(1);
+    SC38SnapPutEx(s, 0, "com.a", 10, "id-a", SC38_TRI_YES, SC38_TRI_UNKNOWN, SC38_TRI_YES, SC38_TRI_YES, SC38_TRI_NO);
+    SC38SnapEnd(s);
+    CHECK(SC38SnapForeground(s, NULL) == SC38_FG2_UNKNOWN, "V1-R1 man hinh KHONG RO -> KHONG RO");
+    free(s);
+    // vai tro KHONG RO -> KHONG RO
+    s = snap_new(1);
+    SC38SnapPutEx(s, 0, "com.a", 10, "id-a", SC38_TRI_YES, SC38_TRI_YES, SC38_TRI_UNKNOWN, SC38_TRI_YES, SC38_TRI_NO);
+    SC38SnapEnd(s);
+    CHECK(SC38SnapForeground(s, NULL) == SC38_FG2_UNKNOWN, "V1-R1 vai tro KHONG RO -> KHONG RO");
+    free(s);
+    // client chua phan loai (lop KHONG RO) dang hien thi canh tranh voi app hop le -> KHONG RO, khong coi la 'khong phai app'
+    s = snap_new(2);
+    SC38SnapPutEx(s, 0, "com.a", 10, "id-a", SC38_TRI_YES, SC38_TRI_YES, SC38_TRI_YES, SC38_TRI_YES, SC38_TRI_NO);
+    SC38SnapPutEx(s, 1, "com.x", 11, "id-x", SC38_TRI_UNKNOWN, SC38_TRI_YES, SC38_TRI_YES, SC38_TRI_YES, SC38_TRI_NO);
+    SC38SnapEnd(s);
+    CHECK(SC38SnapForeground(s, NULL) == SC38_FG2_UNKNOWN, "V1-R1 client chua phan loai canh tranh -> KHONG RO");
+    free(s);
+    // client da biet KHONG phai app (lop khac) dang hien thi tren man hinh chinh, du settings co vai tro -> loai
+    s = snap_new(2);
+    SC38SnapPutEx(s, 0, "com.a", 10, "id-a", SC38_TRI_YES, SC38_TRI_YES, SC38_TRI_YES, SC38_TRI_YES, SC38_TRI_NO);
+    SC38SnapPutEx(s, 1, "com.svc", 12, "id-s", SC38_TRI_NO, SC38_TRI_YES, SC38_TRI_YES, SC38_TRI_YES, SC38_TRI_NO);
+    SC38SnapEnd(s);
+    CHECK(SC38SnapForeground(s, &idx) == SC38_FG2_UNIQUE && idx == 0, "V1-R1 client khong phai app bi loai");
+    free(s);
+    // phan tu khong hien thi thi khong can phan loai man hinh/vai tro
+    s = snap_new(2);
+    SC38SnapPutEx(s, 0, "com.a", 10, "id-a", SC38_TRI_YES, SC38_TRI_YES, SC38_TRI_YES, SC38_TRI_YES, SC38_TRI_NO);
+    SC38SnapPutEx(s, 1, "com.x", 11, "id-x", SC38_TRI_UNKNOWN, SC38_TRI_UNKNOWN, SC38_TRI_UNKNOWN, SC38_TRI_NO, SC38_TRI_NO);
+    SC38SnapEnd(s);
+    CHECK(SC38SnapForeground(s, NULL) == SC38_FG2_UNIQUE, "V1-R1 phan tu an khong can phan loai");
+    free(s);
+    // phan tu bat ky thieu trang thai hien thi -> KHONG RO (khong rieng app)
+    s = snap_new(2);
+    SC38SnapPutEx(s, 0, "com.a", 10, "id-a", SC38_TRI_YES, SC38_TRI_YES, SC38_TRI_YES, SC38_TRI_YES, SC38_TRI_NO);
+    SC38SnapPutEx(s, 1, "com.x", 11, "id-x", SC38_TRI_NO, SC38_TRI_UNKNOWN, SC38_TRI_UNKNOWN, SC38_TRI_UNKNOWN, SC38_TRI_NO);
+    SC38SnapEnd(s);
+    CHECK(SC38SnapForeground(s, NULL) == SC38_FG2_UNKNOWN, "V1-R1 phan tu khong phai app thieu trang thai hien thi -> KHONG RO");
+    free(s);
+}
+
+static void test_v1_r2_front_still(void)
+{
+    // Doi chung ca 1 cua Codex: anh sau A bi che, B len truoc -> front khong con xac nhan -> khong DU
+    SC38Snap *a = snap_new(1), *b = snap_new(2);
+    SC38SnapPut(a, 0, "com.a", 10, "id", 1, SC38_TRI_YES, SC38_TRI_NO);
+    SC38SnapEnd(a);
+    SC38SnapPut(b, 0, "com.a", 10, "id", 1, SC38_TRI_NO, SC38_TRI_YES);
+    SC38SnapPut(b, 1, "com.b", 11, "id2", 1, SC38_TRI_YES, SC38_TRI_NO);
+    SC38SnapEnd(b);
+    SC38Sample x[2] = { pos(SC38_ROLE_FRONT), neg(0) };
+    x[0].uniqueScene = SC38SceneBind(a, b, "com.a", 10, "id", &x[0].multi);
+    x[0].frontStill = SC38FrontStill(b, "com.a", 10);
+    unsigned fl = 0;
+    CHECK(x[0].uniqueScene == SC38_CMP_MATCH && !x[0].frontStill, "V1-R2 ghep van khop nhung front khong con");
+    CHECK(SC38Classify(&x[0]) == SC38_S_UNCLEAR && SC38BlockVerdict(x, 2, 0, 0, &fl) != SC38_V_DU, "V1-R2 doi chung ca 1: khong DU");
+    // front van hien thi, cung PID -> con
+    CHECK(SC38FrontStill(a, "com.a", 10) && !SC38FrontStill(a, "com.a", 11) && !SC38FrontStill(a, "com.b", 10), "V1-R2 front con: dung app va PID");
+    // anh sau thieu -> khong con
+    SC38Snap *c = snap_new(2);
+    SC38SnapPut(c, 0, "com.a", 10, "id", 1, SC38_TRI_YES, SC38_TRI_NO);
+    SC38SnapEnd(c);
+    CHECK(!SC38FrontStill(c, "com.a", 10), "V1-R2 anh sau thieu -> khong con");
+    // LECH tren front van giu (SAI), khong bi frontStill che
+    x[0] = pos(SC38_ROLE_FRONT); x[0].f[2] = SC38_CMP_MISMATCH; x[0].frontStill = 0;
+    CHECK(SC38Classify(&x[0]) == SC38_S_LECH, "V1-R2 LECH van uu tien");
+    // mau khac khong can hien thi
+    SC38Sample o = pos(SC38_ROLE_OTHER); o.frontStill = 0;
+    CHECK(SC38Classify(&o) == SC38_S_OK, "V1-R2 mau khac khong buoc hien thi");
+    free(a); free(b); free(c);
+}
+
+static void test_v1_r3_neg_post(void)
+{
+    SC38Sample n;
+    // anh sau sach -> am hop le
+    n = neg(0);
+    CHECK(SC38Classify(&n) == SC38_N_NIL, "V1-R3 anh sau sach -> am hop le");
+    // PID NONE, identity nil nhung anh sau co client song cua bundle am -> BAT THUONG
+    n = neg(0); n.negSeenLive = SC38_TRI_YES;
+    CHECK(SC38Classify(&n) == SC38_S_ANOMALY, "V1-R3 client song ngoai handle -> BAT THUONG");
+    // het ngan sach / anh sau thieu -> KHONG RO, chan DU
+    n = neg(0); n.negSeenLive = SC38_TRI_UNKNOWN;
+    SC38Sample x[2] = { pos(SC38_ROLE_FRONT), n };
+    CHECK(SC38Classify(&n) == SC38_N_UNCLEAR && SC38BlockVerdict(x, 2, 0, 0, NULL) == SC38_V_MOHO, "V1-R3 thieu anh sau -> MO HO");
+    // bang chung song roi het ngan sach/ngoai le: van BAT THUONG
+    n = neg(0); n.negSeenLive = SC38_TRI_YES; n.threw = 1;
+    CHECK(SC38Classify(&n) == SC38_S_ANOMALY, "V1-R3 bang chung song giu qua ngoai le");
+    // anh sau cua mau DUONG truoc do thay client song cua bundle am -> BAT THUONG o mau do, dung, khong goi am
+    SC38Sample out[3];
+    SC38RunInfo info;
+    FakeRun f;
+    SC38Role roles[3] = { SC38_ROLE_FRONT, SC38_ROLE_OTHER, SC38_ROLE_NEG };
+    memset(&f, 0, sizeof(f));
+    fake_defaults(&f, roles, 3);
+    f.res[0] = pos(SC38_ROLE_FRONT); f.res[1] = pos(SC38_ROLE_OTHER); f.res[1].negSeenLive = SC38_TRI_YES; f.res[2] = neg(0);
+    SC38RunPlan(roles, f.prePid, 3, fake_pre, fake_meas, &f, out, &info);
+    unsigned fl = 0;
+    CHECK(f.calls == 2 && out[2].notRun && SC38BlockVerdict(out, 3, 0, 0, &fl) == SC38_V_BATTHUONG && (fl & SC38F_STOPPED), "V1-R3 song thay o anh sau mau truoc -> dung, khong goi am");
+}
+
+static void test_v1_r4_front_gate(void)
+{
+    SC38Sample out[3];
+    SC38RunInfo info;
+    unsigned fl = 0;
+    FakeRun f;
+    SC38Role roles[2] = { SC38_ROLE_FRONT, SC38_ROLE_NEG };
+    // Doi chung ca 2 cua Codex: front truot kiem tra cuoi -> khong goi mau am
+    memset(&f, 0, sizeof(f));
+    fake_defaults(&f, roles, 2);
+    f.pre[0] = 0; f.res[1] = neg(0);
+    SC38RunPlan(roles, f.prePid, 2, fake_pre, fake_meas, &f, out, &info);
+    CHECK(f.calls == 0 && !out[1].called && out[1].notRun && info.frontStop, "V1-R4 doi chung ca 2: calls=0");
+    CHECK(SC38BlockVerdict(out, 2, 0, 0, &fl) == SC38_V_MOHO && (fl & SC38F_STOPPED), "V1-R4 MO HO, co DA DUNG");
+    // PID doi nhung van duong (10 -> 11) -> khong goi
+    long long expect[2] = { 10, 0 };
+    memset(&f, 0, sizeof(f));
+    fake_defaults(&f, roles, 2);
+    f.prePid[0] = 11; f.res[0] = pos(SC38_ROLE_FRONT); f.res[1] = neg(0);
+    SC38RunPlan(roles, expect, 2, fake_pre, fake_meas, &f, out, &info);
+    CHECK(f.calls == 0 && out[0].precheckFail, "V1-R4 PID 10 -> 11 -> khong goi");
+    CHECK(!SC38PreAllows(SC38_ROLE_OTHER, SC38_PID_OK, 11, 10) && SC38PreAllows(SC38_ROLE_OTHER, SC38_PID_OK, 10, 10), "V1-R4 PreAllows theo PID ky vong");
+    // front do xong nhung khong dat -> dung, khong goi am
+    memset(&f, 0, sizeof(f));
+    fake_defaults(&f, roles, 2);
+    f.res[0] = pos(SC38_ROLE_FRONT); f.res[0].frontStill = 0; f.res[1] = neg(0);
+    SC38RunPlan(roles, f.prePid, 2, fake_pre, fake_meas, &f, out, &info);
+    CHECK(f.calls == 1 && out[1].notRun && info.frontStop, "V1-R4 front khong dat -> dung");
+    // mau khac mat dieu kien -> chi bo mau do, khong dung ca khoi
+    SC38Role roles3[3] = { SC38_ROLE_FRONT, SC38_ROLE_OTHER, SC38_ROLE_NEG };
+    memset(&f, 0, sizeof(f));
+    fake_defaults(&f, roles3, 3);
+    f.pre[1] = 0; f.res[0] = pos(SC38_ROLE_FRONT); f.res[2] = neg(0);
+    SC38RunPlan(roles3, f.prePid, 3, fake_pre, fake_meas, &f, out, &info);
+    CHECK(f.calls == 2 && !info.frontStop && out[1].precheckFail && out[2].called, "V1-R4 mau khac mat dieu kien khong dung khoi");
+}
+
 int main(void)
 {
     test_pid_and_strings();
@@ -766,6 +935,10 @@ int main(void)
     test_a1_foreground();
     test_a1_binding_and_gate();
     test_a1_plan();
+    test_v1_r1_display_role();
+    test_v1_r2_front_still();
+    test_v1_r3_neg_post();
+    test_v1_r4_front_gate();
     printf("sc038_core_test: %d/%d dat\n", gTotal - gFail, gTotal);
     return gFail ? 1 : 0;
 }

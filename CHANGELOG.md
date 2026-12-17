@@ -824,3 +824,37 @@ Quy chế 2.0 được chủ dự án phê duyệt và có hiệu lực từ 14/
 **`HUONG-DAN.md`:** thêm mục 0.2.5-11 (ghi trước app A/B, 2 lượt, điểm dừng). **`control`:** 0.2.5-11.
 
 **Thử trên xe:** chưa thử.
+
+### NV-03A.1 vòng 1 — sửa theo rà soát của Codex (Claude, 17/12/2026)
+
+**Căn cứ:** PR #10, review 6383333616 (R1–R6). Giữ đúng phạm vi cổng 1 và 5 file.
+
+- **R1 — nguồn 2 có căn cứ màn hình và vai trò:**
+  - Mỗi phần tử ảnh có thêm ba trạng thái (YES/NO/KHONG RO): lớp client (`FBApplicationProcess`), màn hình (`settings.displayIdentity.isMainDisplay`, chữ ký `B@:`), vai trò (`settings` thuộc `UIApplicationSceneSettings`).
+  - Mọi phần tử, không riêng app, phải có trạng thái hiển thị.
+  - Phần tử đang hiển thị mà còn KHONG RO ở bất kỳ trường nào thì nguồn 2 KHONG RO: không nhận, không gọi.
+  - Phần tử đã loại trừ rõ (không phải app, màn hình khác, sai vai trò) thì không cạnh tranh.
+  - Metadata thêm các getter `displayIdentity` và `isMainDisplay`, cùng các lớp liên quan (vẫn ≤ 10 dòng, trong trần 100).
+  - Ngữ nghĩa thật trên iOS 16.7.10 vẫn **chưa chứng minh**; HUONG-DAN ghi rõ.
+- **R2 — xác nhận lại sau lời gọi:** sau lời gọi mẫu phía trước, chụp ảnh sau **có trạng thái hiển thị** và đọc mới. `frontStill` chỉ đúng khi vẫn có đúng một app hợp lệ, trùng bundle và PID. Đổi app, bị che, có cạnh tranh hoặc thiếu ảnh thì mẫu phía trước là KHONG RO, khối không ĐỦ. LECH vẫn được ưu tiên.
+- **R3 — ảnh sau cho mọi mẫu:**
+  - Sau **mọi** lời gọi đều chụp ảnh sau đọc mới.
+  - Trường mới `negSeenLive`: ảnh sau có client sống của bundle mẫu âm là BẤT THƯỜNG, kể cả khi thấy ở ảnh sau của một mẫu dương trước đó; khi đó dừng và không gọi mẫu âm.
+  - Mẫu âm thiếu ảnh sau thì KHONG RO.
+  - Bằng chứng sống được giữ lại qua ngoại lệ và khi hết ngân sách.
+- **R4 — dừng khi mất đối chứng:**
+  - `SC38RunPlan` nhận thêm PID kỳ vọng cho từng mẫu dương (phía trước theo scene hiển thị đã xác nhận, mẫu khác theo PID lúc chọn); PID đổi, dù vẫn dương, cũng không gọi.
+  - Mẫu phía trước mất điều kiện, hoặc đo xong mà không đạt, thì **dừng mọi lần gọi tiếp theo** (`frontStop`) và khối MƠ HỒ.
+  - Mẫu "khác" mất điều kiện chỉ bỏ riêng mẫu đó.
+- **R5 — bộ nhớ:** ảnh sau được giải phóng trong `@finally`.
+- **R6 — HUONG-DAN:**
+  - Gửi log lượt 1 và chờ Claude xem trước lượt 2.
+  - Đối chiếu app đã ghi trước ở **cả hai** chế độ, sau khi kết quả máy đã cố định.
+  - Dừng sớm nếu có trở ngại chung chắc chắn lặp lại; giữ quy tắc >100 ms.
+  - Chỉ trình khi có hai khối ĐỦ; không tăng số lượt.
+- **Test:**
+  - 207/207 với cc, c++, clang, clang++; chạy cả ASan và UBSan (gcc, g++).
+  - Đã thêm hai đối chứng của Codex (ca 1 không còn ra ĐỦ; ca 2 cho `calls = 0`), cùng các ca: sai màn hình, sai vai trò, client chưa phân loại cạnh tranh, client không phải app, PID 10→11, ảnh sau mẫu âm (sạch / client sống ngoài handle / hết ngân sách sau bằng chứng sống), mẫu dương trước thấy âm sống.
+  - Cập nhật 3 ca cũ theo hành vi R4 đã duyệt: phía trước không đạt thì dừng.
+- **Kiểm tra độ nhạy:** bắt 94/94 lỗi cài vào bản sao.
+- **Thử trên xe:** chưa thử.
