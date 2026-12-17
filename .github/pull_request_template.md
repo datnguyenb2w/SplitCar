@@ -6,7 +6,7 @@
 - **Loại:** mã nguồn / tài liệu / CI
 - **Developer:**
 - **Reviewer:**
-- **Tổng hợp:** Bơ
+- **Tờ trình:** Claude (kết luận Reviewer chép nguyên văn, AGENTS.md 2.3)
 - **Chủ dự án:** anh Đạt
 
 ## Mốc

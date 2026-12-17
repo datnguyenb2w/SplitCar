@@ -96,7 +96,7 @@ khong_ap_dung: []               # vd: [{ muc: ci, ly_do: "nhiệm vụ chỉ s�
 - Những gì đã thấy trên thiết bị hoặc trong log.
 - Những gì **chưa** quan sát được.
 
-## 3. Chính sách và bất biến (Bơ chốt, duyệt ở cổng 1)
+## 3. Chính sách và bất biến (Claude đề xuất, Codex phản biện, duyệt ở cổng 1)
 - Hành vi bắt buộc.
 - Hành vi khi thiếu dữ liệu (fail-closed).
 - Bất biến an toàn. Tiêu chí phải độc lập với trạng thái nội bộ của mã đang kiểm.
@@ -122,16 +122,17 @@ Bảng bắt đầu **rỗng**. Mỗi dòng tương ứng một phát hiện c�
 | Lượt | SHA đầy đủ | Người rà / báo cáo | # | Mức độ | file:dòng | Phân loại | Tác động | Nguồn bằng chứng (trực tiếp / tiếp nhận từ …) | Cách kiểm chứng | Đề xuất sửa | Developer trả lời | Hiệu lực |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
 
-## 9. Bất đồng (Bơ lưu riêng từng điểm, AGENTS.md 5.1)
-| Điểm | Claude | Codex | Bơ | Bằng chứng | Ảnh hưởng | Cần anh Đạt phân xử |
-|---|---|---|---|---|---|---|
+## 9. Bất đồng (Claude lưu riêng từng điểm, Codex kiểm phần của mình; AGENTS.md 5.1)
+| Điểm | Claude | Codex | Bằng chứng | Ảnh hưởng | Cần anh Đạt phân xử |
+|---|---|---|---|---|---|
 
-## 10. Kết luận của Bơ
-- Phân loại sau tối đa hai vòng phản biện tự động: Đạt / Cần dữ liệu thiết bị / Hoãn / Chưa đạt an toàn.
+## 10. Tờ trình và phân loại
+- Tờ trình theo AGENTS.md 2.3: kết luận Reviewer chép nguyên văn ở đầu.
+- Phân loại sau tối đa hai vòng phản biện tự động: Đạt / Cần dữ liệu thiết bị / Hoãn / Chưa đạt an toàn. Claude đề xuất, Reviewer ghi đồng ý hay không, anh Đạt quyết.
 
 ## 11. Quyết định của chủ dự án
 - Cổng 1: duyệt hồ sơ, commit cơ sở, quyền cấp.
-- Cổng 2: duyệt SHA nguồn, CI run, artifact, SHA-256; căn cứ là kết luận rà soát còn hiệu lực và tổng hợp của Bơ.
+- Cổng 2: duyệt SHA nguồn, CI run, artifact, SHA-256; căn cứ là kết luận rà soát còn hiệu lực và tờ trình (AGENTS.md 2.3).
 - Cổng 3.
 - Merge, nghiệm thu, cập nhật Sileo, phát hành: ghi **riêng** từng quyết định, mỗi quyết định có **đối tượng cụ thể**.
 - Quyết định không kế thừa sang phiên bản khác khi chưa được xác nhận lại.
