@@ -200,3 +200,40 @@ Dừng ngay nếu thấy LOP PHU KHONG AN TOAN, che CarPlay, khoá sai, crash/re
 - Danh sách lý do "KHONG RO" tối đa 8 mục, gộp ngay khi thu.
 - Dòng `KET LUAN KHOI` ghi số lần gọi và số lần đọc.
 
+
+## 0.2.5-11 • NV-03A.1 • Chẩn đoán bổ sung danh tính scene (chỉ ghi log, vẫn khoá)
+
+Bản này **không mở khoá chia đôi**, không đổi đường host, không thêm hook. Bong bóng vẫn đỏ. Khối log đổi tên thành `SC-038 DO KHO (NV-03A.1) lan k`. **Chỉ thử sau cổng 2 riêng, khi xe đỗ, tối đa 2 lượt.**
+
+**Khác với 0.2.5-10:**
+- Trước mọi lời gọi, SplitCar chụp **ảnh scene** (dòng `anh truoc`) và ghi trạng thái: TRON VEN, hoặc lý do đầu tiên khiến ảnh không trọn vẹn (vị trí phần tử, loại lỗi, lớp).
+- App phía trước lấy từ **2 nguồn chỉ đọc**: getter cũ và scene ứng dụng đang hiển thị, không bị che. Dòng `app phia truoc` ghi kết luận:
+  - `HAI NGUON KHOP`: hợp lệ.
+  - `MOT NGUON + DOI CHUNG NGUOI THU`: getter cũ trả nil thật, nguồn 2 cho đúng 1 app. **Chỉ hợp lệ nếu app trong log trùng app anh đã ghi trước.**
+  - `MAU THUAN` / `KHONG RO` / `KHONG CO`: không có app phía trước, khối là MƠ HỒ.
+- Mẫu "app khác" chỉ được chọn khi ảnh trước có scene cùng app và cùng tiến trình. Không lọc theo tên app.
+- Ảnh trước không trọn vẹn, không có app phía trước, hoặc không có mẫu "chưa chạy" thì **không gọi ứng viên** (`KHONG goi ung vien: chua co doi chung hop le`), và khối là MƠ HỒ.
+- Sau mỗi lời gọi cho mẫu dương, SplitCar chụp lại **ảnh sau** (đọc mới) để ghép đúng một scene.
+
+**Bước thử (sau cổng 2):**
+1. **Trước khi ra xe, ghi lại** tên app A và app B (hai app khác nhau, giao diện thường, ví dụ Zing MP3 và YouTube), rồi gửi cho Claude.
+2. **Lần đo 1 (app A), gộp với T1:**
+   - Cắm cáp, chờ bong bóng hiện. **Chưa chạm.**
+   - Kiểm CarPlay gốc dùng bình thường.
+   - Mở khoá iPhone, mở app A, để app A **đang hiện trên màn hình iPhone** (không mở Trung tâm điều khiển hay thông báo che lên).
+   - Chạm bong bóng **một lần**.
+3. **Lần đo 2 (app B, cửa sổ mới):**
+   - Rút cáp, cắm lại, chờ bong bóng mới. **Chưa chạm.**
+   - Mở app B, để app B đang hiện.
+   - Chạm bong bóng một lần.
+4. Gửi file log.
+
+**Dừng:**
+- **Dừng ngay** nếu thấy BAT THUONG (kể cả khi kèm SAI), LOP PHU KHONG AN TOAN, CarPlay bị che, khoá sai, crash hoặc respring.
+- Nếu lần đo 1 có dòng `SC-038 do kho: x ms` với x > 100: **tạm dừng**, gửi log cho Claude trước khi làm lần 2.
+- Hết 2 lượt mà vẫn MƠ HỒ thì ghi lại và dừng A.1; không tự thử thêm.
+
+**Giới hạn của bản này:**
+- Chung trần 3.000 lượt đọc cho cả ảnh trước và các ảnh sau; vượt thì MƠ HỒ.
+- Tối đa 200 phần tử mỗi ảnh, 4 lần gọi ứng viên, 8 lý do, 100 dòng metadata (có tối đa 10 dòng về hiển thị).
+- Nguồn 2 của app phía trước và ý nghĩa của các getter hiển thị **chưa được chứng minh trên thiết bị**.

@@ -783,3 +783,44 @@ Quy chế 2.0 được chủ dự án phê duyệt và có hiệu lực từ 14/
 - **Test:** 119/119 (cc, c++, clang, clang++; ASan và UBSan). Đã thêm đối chứng của Codex: lần đọc cuối KHONG RO hoặc có tiến trình thì 0 lần gọi; "trước" lấy từ lần đọc cuối; PID quan sát được qua ngoại lệ; mẫu âm cuối có cờ DA DUNG.
 - **Kiểm tra độ nhạy:** bắt 50/50 lỗi cài vào bản sao.
 - **Thử trên xe:** chưa thử.
+
+## 0.2.5-11 • NV-03A.1 • SC-038 chẩn đoán bổ sung, chỉ đọc, giữ khoá (Claude, 17/12/2026)
+
+**Căn cứ:**
+- Cổng 1 tại Issue #9 (issuecomment-7790966519), áp dụng các điều kiện 7790617792, 7790681831 và 7790949602.
+- Nền: main `c6b47ca63adf2faa923f9b4ef6fdd420dc12e6fb`.
+- Kết luận A vẫn là MƠ HỒ 0/2 (không hồi tố).
+
+**Không đổi:**
+- khoá chia đôi, tham số NO;
+- `SCSplitWindow`, `SCAppSlot`, `SCConnLogic`, hook, workflow;
+- R2.1–R2.3, hành vi khi OFF;
+- các trần ngân sách.
+
+**`src/SCSupport.mm`:**
+- **Ảnh scene độc lập (lõi C `SC38Snap*`):**
+  - Chỉ giữ giá trị (bundle, PID, identifier client, trạng thái hiển thị), không giữ đối tượng scene.
+  - Ảnh trọn vẹn khi mọi phần tử đều đọc được client khác nil, bundle, PID và identifier hợp lệ, và số phần tử khớp với số tập hợp báo cáo.
+  - Khi không trọn vẹn, ghi trạng thái theo loại (getter thiếu/sai ABI, nil, kiểu chưa hỗ trợ, vượt 200, phần tử lỗi, hết ngân sách, ngoại lệ), kèm lý do đầu tiên, vị trí, lớp và số phần tử đã phân loại.
+- **App phía trước, hai nguồn (`SC38FrontDecide`):**
+  - Hai nguồn hợp lệ phải đồng thuận cả bundle và PID.
+  - Ngoại lệ một chiều đã duyệt: getter cũ trả nil thật, nguồn 2 cho đúng một app, và PID của app khớp. Log ghi "MOT NGUON + DOI CHUNG NGUOI THU".
+  - Nguồn 2 cho 0 app mà nguồn 1 có app thì là MAU THUAN.
+  - KHONG RO, NHIEU hoặc mâu thuẫn thì không nhận app phía trước.
+- **Chọn mẫu "khác":** chỉ chọn khi ảnh trước có scene cùng bundle và cùng PID.
+- **Mẫu âm:** loại ứng viên có client sống trong ảnh trước; chọn trước khi chốt, không chọn bù sau khi đã chốt.
+- **Cổng gọi `SC38ShouldCall`:** chỉ gọi ứng viên khi ảnh trước trọn vẹn, có app phía trước và có mẫu âm. Ảnh trước thiếu thì cả khối bị đánh dấu dở dang, không thể ĐỦ.
+- **Ghép scene `SC38SceneBind`:**
+  - Sau lời gọi, chụp ảnh sau **đọc mới**, ghép với ảnh trước và handle, rồi giải phóng ngay.
+  - MATCH chỉ khi mỗi ảnh có đúng 1 scene của bundle đó, identifier hai ảnh trùng nhau và trùng scene của handle, và PID khớp.
+  - Bỏ `SC38SceneCount` cũ (đếm sau lời gọi, không có ảnh trước).
+- **Metadata:** thêm tối đa 10 dòng getter hiển thị (FBScene, FBSSceneSettings, FBApplicationProcess), vẫn trong trần 100.
+
+**`tests/sc038_core_test.c`:**
+- 181/181 phép kiểm (giữ 119 ca cũ), đạt với cc, c++, clang, clang++; chạy cả ASan và UBSan.
+- Kiểm tra độ nhạy: bắt được 80/80 lỗi cài vào bản sao.
+- Các ca mới: ảnh trọn vẹn và thiếu, mốc 200/201, hết ngân sách giữa ảnh, tập rỗng, phân biệt nil thật với lỗi, hai app cùng hiển thị, cùng bundle khác PID, bị che, phần tử không phải app, mọi tổ hợp hai nguồn, đổi identifier hoặc PID giữa ảnh trước và sau, nhiều scene cùng bundle, mất scene, ảnh trước thiếu nhưng ảnh sau đủ, cổng gọi, ảnh đủ với 0 app khác, chọn mẫu theo ảnh.
+
+**`HUONG-DAN.md`:** thêm mục 0.2.5-11 (ghi trước app A/B, 2 lượt, điểm dừng). **`control`:** 0.2.5-11.
+
+**Thử trên xe:** chưa thử.

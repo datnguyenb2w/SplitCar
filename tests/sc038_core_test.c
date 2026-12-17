@@ -7,6 +7,7 @@
 #include "../src/SCSupport.mm"
 
 #include <stdio.h>
+#include <stdlib.h>
 
 static int gFail = 0, gTotal = 0;
 #define CHECK(cond, name) do { gTotal++; if (!(cond)) { gFail++; printf("FAIL %s (dong %d)\n", name, __LINE__); } } while (0)
@@ -15,6 +16,7 @@ static SC38AppRec rec(const char *b, SC38PidState pid, SC38Tri run, int apple)
 {
     SC38AppRec r;
     r.bundle = b; r.pid = pid; r.inRunningList = run; r.isApple = apple;
+    r.snapScene = SC38_TRI_YES; r.snapLive = SC38_TRI_NO; // mac dinh NV-03A.1: anh truoc xac nhan
     return r;
 }
 
@@ -497,6 +499,257 @@ static void test_r23_stop_flag_last(void)
     CHECK(!info.stopped && SC38BlockVerdict(out, 2, 0, 0, &fl) == SC38_V_DU && !(fl & SC38F_STOPPED), "R2.3 binh thuong -> khong co DA DUNG");
 }
 
+// ---- NV-03A.1 (Issue #9; dieu kien 7790617792, 7790681831, 7790949602)
+
+static SC38Snap *snap_new(int total)
+{
+    SC38Snap *s = (SC38Snap *)calloc(1, sizeof(SC38Snap));
+    SC38SnapBegin(s, total);
+    return s;
+}
+
+static void test_a1_snapshot(void)
+{
+    SC38Snap *s = snap_new(3);
+    CHECK(s->status == SC38_SNAP_OK && !SC38SnapComplete(s), "A1 anh chua du phan tu -> chua tron ven");
+    CHECK(SC38SnapPut(s, 0, "com.a", 10, "sceneID:com.a-default", 1, SC38_TRI_YES, SC38_TRI_NO), "A1 them phan tu 1");
+    CHECK(SC38SnapPut(s, 1, "com.b", 11, "sceneID:com.b-default", 1, SC38_TRI_NO, SC38_TRI_NO), "A1 them phan tu 2");
+    CHECK(SC38SnapPut(s, 2, "com.sys", 12, "sceneID:sys", 0, SC38_TRI_UNKNOWN, SC38_TRI_UNKNOWN), "A1 them phan tu khong phai app");
+    SC38SnapEnd(s);
+    CHECK(SC38SnapComplete(s) && !s->fgIncomplete, "A1 anh tron ven");
+    int idx = -1;
+    CHECK(SC38SnapCount(s, "com.a", &idx) == 1 && idx == 0 && SC38SnapCount(s, "com.x", NULL) == 0, "A1 dem theo bundle");
+    CHECK(SC38SnapHasApp(s, "com.a", 10) == SC38_TRI_YES && SC38SnapHasApp(s, "com.a", 99) == SC38_TRI_NO, "A1 HasApp can trung PID");
+    CHECK(SC38SnapLive(s, "com.b") == SC38_TRI_YES && SC38SnapLive(s, "com.n") == SC38_TRI_NO, "A1 Live");
+    free(s);
+
+    // phan tu thu hai loi -> dung, giu ly do dau tien, khong tron ven, cac truy van KHONG RO
+    s = snap_new(3);
+    SC38SnapPut(s, 0, "com.a", 10, "id-a", 1, SC38_TRI_YES, SC38_TRI_NO);
+    CHECK(!SC38SnapPut(s, 1, "com.b", 0, "id-b", 1, SC38_TRI_YES, SC38_TRI_NO), "A1 PID 0 -> loi phan tu");
+    CHECK(s->status == SC38_SNAP_ELEM && s->firstBad == SC38_EL_BADPID && s->firstBadIndex == 1 && s->checked == 1, "A1 ghi ly do dau tien + so da kiem");
+    CHECK(!SC38SnapPut(s, 2, "com.c", 12, "id-c", 1, SC38_TRI_YES, SC38_TRI_NO), "A1 sau loi khong them nua");
+    SC38SnapEnd(s);
+    CHECK(!SC38SnapComplete(s) && SC38SnapHasApp(s, "com.a", 10) == SC38_TRI_UNKNOWN && SC38SnapLive(s, "com.a") == SC38_TRI_UNKNOWN, "A1 anh thieu -> KHONG RO");
+    free(s);
+
+    // cac loai loi phan tu khac
+    s = snap_new(1);
+    SC38SnapPut(s, 0, "", 10, "id", 1, SC38_TRI_YES, SC38_TRI_NO);
+    CHECK(s->firstBad == SC38_EL_BADBUNDLE, "A1 bundle rong");
+    free(s);
+    s = snap_new(1);
+    SC38SnapPut(s, 0, "com.a", 10, NULL, 1, SC38_TRI_YES, SC38_TRI_NO);
+    CHECK(s->firstBad == SC38_EL_BADIDENT, "A1 identifier nil");
+    free(s);
+    s = snap_new(2);
+    SC38SnapFail(s, SC38_SNAP_ELEM, SC38_EL_NILCLIENT, 0);
+    SC38SnapFail(s, SC38_SNAP_BUDGET, SC38_EL_NONE, 1);
+    CHECK(s->status == SC38_SNAP_ELEM && s->firstBad == SC38_EL_NILCLIENT && s->firstBadIndex == 0, "A1 client nil, giu ly do dau");
+    free(s);
+    // het ngan sach giua anh
+    s = snap_new(2);
+    SC38SnapPut(s, 0, "com.a", 10, "id-a", 1, SC38_TRI_YES, SC38_TRI_NO);
+    SC38SnapFail(s, SC38_SNAP_BUDGET, SC38_EL_NONE, 1);
+    SC38SnapEnd(s);
+    CHECK(s->status == SC38_SNAP_BUDGET && !SC38SnapComplete(s), "A1 het ngan sach giua anh -> khong tron ven");
+    free(s);
+    // tap doi trong luc duyet (so phan tu thuc it hon bao cao)
+    s = snap_new(2);
+    SC38SnapPut(s, 0, "com.a", 10, "id-a", 1, SC38_TRI_YES, SC38_TRI_NO);
+    SC38SnapEnd(s);
+    CHECK(!SC38SnapComplete(s) && s->status == SC38_SNAP_ELEM, "A1 thieu phan tu so voi bao cao -> khong tron ven");
+    free(s);
+
+    // moc 200 / 201
+    s = snap_new(SC38_SNAP_MAX);
+    char b[32];
+    int okAll = 1;
+    for (int i = 0; i < SC38_SNAP_MAX; i++) { snprintf(b, sizeof(b), "com.app%d", i); okAll &= SC38SnapPut(s, i, b, 100 + i, b, 0, SC38_TRI_UNKNOWN, SC38_TRI_UNKNOWN); }
+    SC38SnapEnd(s);
+    CHECK(okAll && SC38SnapComplete(s), "A1 200 phan tu -> tron ven");
+    free(s);
+    s = snap_new(SC38_SNAP_MAX + 1);
+    CHECK(s->status == SC38_SNAP_TOOMANY && !SC38SnapComplete(s), "A1 201 phan tu -> vuot tran");
+    free(s);
+
+    // tap rong tron ven
+    s = snap_new(0);
+    SC38SnapEnd(s);
+    CHECK(SC38SnapComplete(s) && SC38SnapLive(s, "com.a") == SC38_TRI_NO, "A1 tap rong tron ven, 0 scene");
+    free(s);
+}
+
+static void test_a1_foreground(void)
+{
+    SC38Snap *s = snap_new(3);
+    int idx = -1;
+    SC38SnapPut(s, 0, "com.music", 10, "id-m", 1, SC38_TRI_YES, SC38_TRI_NO);
+    SC38SnapPut(s, 1, "com.bg", 11, "id-b", 1, SC38_TRI_NO, SC38_TRI_NO);
+    SC38SnapPut(s, 2, "com.sys", 12, "id-s", 0, SC38_TRI_UNKNOWN, SC38_TRI_UNKNOWN);
+    SC38SnapEnd(s);
+    CHECK(SC38SnapForeground(s, &idx) == SC38_FG2_UNIQUE && idx == 0, "A1 nguon 2: dung 1 app hien thi");
+    free(s);
+    s = snap_new(2);
+    SC38SnapPut(s, 0, "com.music", 10, "id-m", 1, SC38_TRI_YES, SC38_TRI_NO);
+    SC38SnapPut(s, 1, "com.sysui", 12, "id-s", 0, SC38_TRI_YES, SC38_TRI_NO);
+    SC38SnapEnd(s);
+    CHECK(SC38SnapForeground(s, &idx) == SC38_FG2_UNIQUE && idx == 0, "A1 phan tu khong phai app hien thi khong canh tranh");
+    free(s);
+
+    s = snap_new(2);
+    SC38SnapPut(s, 0, "com.a", 10, "id-a", 1, SC38_TRI_YES, SC38_TRI_NO);
+    SC38SnapPut(s, 1, "com.b", 11, "id-b", 1, SC38_TRI_YES, SC38_TRI_NO);
+    SC38SnapEnd(s);
+    CHECK(SC38SnapForeground(s, &idx) == SC38_FG2_MULTI && idx == -1, "A1 hai app cung hien thi -> NHIEU");
+    free(s);
+
+    s = snap_new(2);
+    SC38SnapPut(s, 0, "com.a", 10, "id-a", 1, SC38_TRI_YES, SC38_TRI_NO);
+    SC38SnapPut(s, 1, "com.a", 20, "id-a2", 1, SC38_TRI_YES, SC38_TRI_NO);
+    SC38SnapEnd(s);
+    CHECK(SC38SnapForeground(s, NULL) == SC38_FG2_MULTI, "A1 cung bundle khac PID cung hien thi -> NHIEU");
+    free(s);
+
+    s = snap_new(2);
+    SC38SnapPut(s, 0, "com.a", 10, "id-a", 1, SC38_TRI_YES, SC38_TRI_NO);
+    SC38SnapPut(s, 1, "com.a", 10, "id-a2", 1, SC38_TRI_YES, SC38_TRI_NO);
+    SC38SnapEnd(s);
+    CHECK(SC38SnapForeground(s, NULL) == SC38_FG2_UNIQUE, "A1 cung app hai scene hien thi -> van 1 app");
+    free(s);
+
+    s = snap_new(1);
+    SC38SnapPut(s, 0, "com.a", 10, "id-a", 1, SC38_TRI_YES, SC38_TRI_YES);
+    SC38SnapEnd(s);
+    CHECK(SC38SnapForeground(s, NULL) == SC38_FG2_ZERO, "A1 bi che -> khong tinh; 0 app");
+    free(s);
+
+    s = snap_new(1);
+    SC38SnapPut(s, 0, "com.a", 10, "id-a", 1, SC38_TRI_UNKNOWN, SC38_TRI_NO);
+    SC38SnapEnd(s);
+    CHECK(s->fgIncomplete && SC38SnapForeground(s, NULL) == SC38_FG2_UNKNOWN, "A1 thieu trang thai hien thi -> KHONG RO");
+    free(s);
+
+    s = snap_new(2);
+    SC38SnapPut(s, 0, "com.a", 10, "id-a", 1, SC38_TRI_YES, SC38_TRI_NO);
+    SC38SnapEnd(s);
+    CHECK(SC38SnapForeground(s, NULL) == SC38_FG2_UNKNOWN, "A1 anh khong tron ven -> nguon 2 KHONG RO");
+    free(s);
+
+    // Quyet dinh app phia truoc
+    CHECK(SC38FrontDecide(SC38_SRC1_APP, "com.a", 10, SC38_FG2_UNIQUE, "com.a", 10) == SC38_FRONT_TWO, "A1 hai nguon khop");
+    CHECK(SC38FrontDecide(SC38_SRC1_APP, "com.a", 10, SC38_FG2_UNIQUE, "com.b", 11) == SC38_FRONT_CONFLICT, "A1 hai nguon khac app -> mau thuan");
+    CHECK(SC38FrontDecide(SC38_SRC1_APP, "com.a", 10, SC38_FG2_UNIQUE, "com.a", 12) == SC38_FRONT_CONFLICT, "A1 cung app khac PID -> mau thuan");
+    CHECK(SC38FrontDecide(SC38_SRC1_APP, "com.a", 10, SC38_FG2_ZERO, NULL, 0) == SC38_FRONT_CONFLICT, "A1 nguon 1 co app, nguon 2 = 0 -> mau thuan");
+    CHECK(SC38FrontDecide(SC38_SRC1_NIL, NULL, 0, SC38_FG2_UNIQUE, "com.yt", 30) == SC38_FRONT_ONE_TESTER, "A1 ngoai le mot chieu: nil that + 1 app");
+    CHECK(SC38FrontDecide(SC38_SRC1_NIL, NULL, 0, SC38_FG2_ZERO, NULL, 0) == SC38_FRONT_NONE, "A1 nil that + 0 app -> khong co");
+    CHECK(SC38FrontDecide(SC38_SRC1_UNKNOWN, NULL, 0, SC38_FG2_UNIQUE, "com.yt", 30) == SC38_FRONT_UNKNOWN, "A1 nguon 1 KHONG RO (receiver nil/loi) -> khong thay the");
+    CHECK(SC38FrontDecide(SC38_SRC1_NIL, NULL, 0, SC38_FG2_MULTI, NULL, 0) == SC38_FRONT_UNKNOWN, "A1 nhieu ung vien -> KHONG RO");
+    CHECK(SC38FrontDecide(SC38_SRC1_APP, "com.a", 10, SC38_FG2_UNKNOWN, NULL, 0) == SC38_FRONT_UNKNOWN, "A1 nguon 2 KHONG RO -> khong nhan");
+    CHECK(SC38FrontDecide(SC38_SRC1_NIL, NULL, 0, SC38_FG2_UNIQUE, "com.yt", 0) == SC38_FRONT_UNKNOWN, "A1 nguon 2 PID khong hop le");
+    CHECK(SC38FrontDecide(SC38_SRC1_APP, "com.a", 0, SC38_FG2_UNIQUE, "com.a", 0) == SC38_FRONT_UNKNOWN, "A1 nguon 1 PID khong hop le");
+    CHECK(SC38FrontDecide(SC38_SRC1_NIL, NULL, 0, SC38_FG2_MULTI, "com.a", 10) == SC38_FRONT_UNKNOWN, "A1 NHIEU khong duoc thay the du co bundle");
+    CHECK(SC38FrontDecide(SC38_SRC1_APP, "com.a", 10, SC38_FG2_MULTI, "com.a", 10) == SC38_FRONT_UNKNOWN, "A1 NHIEU voi nguon 1 co app -> KHONG RO");
+    CHECK(SC38FrontAccepted(SC38_FRONT_TWO) && SC38FrontAccepted(SC38_FRONT_ONE_TESTER) && !SC38FrontAccepted(SC38_FRONT_CONFLICT) &&
+          !SC38FrontAccepted(SC38_FRONT_NONE) && !SC38FrontAccepted(SC38_FRONT_UNKNOWN), "A1 chi nhan hai che do");
+}
+
+static void test_a1_binding_and_gate(void)
+{
+    SC38Snap *pre = snap_new(2), *post = snap_new(2);
+    SC38Multi m;
+    SC38SnapPut(pre, 0, "com.a", 10, "sceneID:a", 1, SC38_TRI_YES, SC38_TRI_NO);
+    SC38SnapPut(pre, 1, "com.b", 11, "sceneID:b", 1, SC38_TRI_NO, SC38_TRI_NO);
+    SC38SnapEnd(pre);
+    SC38SnapPut(post, 0, "com.a", 10, "sceneID:a", 1, SC38_TRI_UNKNOWN, SC38_TRI_UNKNOWN);
+    SC38SnapPut(post, 1, "com.b", 11, "sceneID:b", 1, SC38_TRI_UNKNOWN, SC38_TRI_UNKNOWN);
+    SC38SnapEnd(post);
+    CHECK(SC38SceneBind(pre, post, "com.a", 10, "sceneID:a", &m) == SC38_CMP_MATCH && m == SC38_MULTI_ONE, "A1 ghep truoc/sau/handle khop");
+    CHECK(SC38SceneBind(pre, post, "com.a", 10, "sceneID:x", &m) == SC38_CMP_UNKNOWN, "A1 identifier handle khac -> khong ghep");
+    CHECK(SC38SceneBind(pre, post, "com.a", 99, "sceneID:a", &m) == SC38_CMP_UNKNOWN, "A1 PID app khac -> khong ghep");
+    free(post);
+
+    // cung doi tuong nhung identifier doi sau goi (doc moi phai phat hien)
+    post = snap_new(2);
+    SC38SnapPut(post, 0, "com.a", 10, "sceneID:a-new", 1, SC38_TRI_UNKNOWN, SC38_TRI_UNKNOWN);
+    SC38SnapPut(post, 1, "com.b", 11, "sceneID:b", 1, SC38_TRI_UNKNOWN, SC38_TRI_UNKNOWN);
+    SC38SnapEnd(post);
+    CHECK(SC38SceneBind(pre, post, "com.a", 10, "sceneID:a-new", &m) == SC38_CMP_UNKNOWN, "A1 identifier doi truoc/sau -> khong ghep");
+    free(post);
+    // PID client doi sau goi
+    post = snap_new(2);
+    SC38SnapPut(post, 0, "com.a", 77, "sceneID:a", 1, SC38_TRI_UNKNOWN, SC38_TRI_UNKNOWN);
+    SC38SnapPut(post, 1, "com.b", 11, "sceneID:b", 1, SC38_TRI_UNKNOWN, SC38_TRI_UNKNOWN);
+    SC38SnapEnd(post);
+    CHECK(SC38SceneBind(pre, post, "com.a", 10, "sceneID:a", &m) == SC38_CMP_UNKNOWN, "A1 PID client doi -> khong ghep");
+    free(post);
+    // them scene cung bundle khac PID sau goi -> NHIEU
+    post = snap_new(3);
+    SC38SnapPut(post, 0, "com.a", 10, "sceneID:a", 1, SC38_TRI_UNKNOWN, SC38_TRI_UNKNOWN);
+    SC38SnapPut(post, 1, "com.a", 55, "sceneID:a2", 1, SC38_TRI_UNKNOWN, SC38_TRI_UNKNOWN);
+    SC38SnapPut(post, 2, "com.b", 11, "sceneID:b", 1, SC38_TRI_UNKNOWN, SC38_TRI_UNKNOWN);
+    SC38SnapEnd(post);
+    CHECK(SC38SceneBind(pre, post, "com.a", 10, "sceneID:a", &m) == SC38_CMP_UNKNOWN && m == SC38_MULTI_MANY, "A1 cung bundle nhieu scene -> NHIEU");
+    free(post);
+    // mat scene sau goi
+    post = snap_new(1);
+    SC38SnapPut(post, 0, "com.b", 11, "sceneID:b", 1, SC38_TRI_UNKNOWN, SC38_TRI_UNKNOWN);
+    SC38SnapEnd(post);
+    CHECK(SC38SceneBind(pre, post, "com.a", 10, "sceneID:a", &m) == SC38_CMP_UNKNOWN && m == SC38_MULTI_ZERO, "A1 mat scene -> ZERO");
+    free(post);
+    // anh sau loi getter
+    post = snap_new(2);
+    SC38SnapFail(post, SC38_SNAP_ELEM, SC38_EL_UNREAD, 0);
+    CHECK(SC38SceneBind(pre, post, "com.a", 10, "sceneID:a", &m) == SC38_CMP_UNKNOWN && m == SC38_MULTI_UNKNOWN, "A1 anh sau loi -> KHONG RO");
+    free(post);
+    // anh truoc thieu, anh sau du
+    SC38Snap *pre2 = snap_new(2);
+    SC38SnapPut(pre2, 0, "com.a", 10, "sceneID:a", 1, SC38_TRI_YES, SC38_TRI_NO);
+    SC38SnapEnd(pre2);
+    post = snap_new(1);
+    SC38SnapPut(post, 0, "com.a", 10, "sceneID:a", 1, SC38_TRI_UNKNOWN, SC38_TRI_UNKNOWN);
+    SC38SnapEnd(post);
+    CHECK(SC38SceneBind(pre2, post, "com.a", 10, "sceneID:a", &m) == SC38_CMP_UNKNOWN, "A1 anh truoc thieu -> khong ghep");
+
+    // anh truoc da co hai scene cung bundle -> khong chung nhan duy nhat
+    SC38Snap *pre3 = snap_new(2);
+    SC38SnapPut(pre3, 0, "com.a", 10, "sceneID:a0", 1, SC38_TRI_YES, SC38_TRI_NO);
+    SC38SnapPut(pre3, 1, "com.a", 10, "sceneID:a", 1, SC38_TRI_NO, SC38_TRI_NO);
+    SC38SnapEnd(pre3);
+    CHECK(SC38SceneBind(pre3, post, "com.a", 10, "sceneID:a", &m) == SC38_CMP_UNKNOWN, "A1 anh truoc nhieu scene cung bundle -> khong ghep");
+    free(pre3);
+
+    // Cong goi: anh truoc thieu chan goi va chan DU ca khoi du front + am khop
+    CHECK(!SC38ShouldCall(pre2, 1, 1), "A1 anh truoc thieu -> khong goi ung vien");
+    CHECK(!SC38ShouldCall(pre, 0, 1) && !SC38ShouldCall(pre, 1, 0) && SC38ShouldCall(pre, 1, 1), "A1 can front + am + anh tron ven");
+    SC38Sample x[2] = { pos(SC38_ROLE_FRONT), neg(0) };
+    unsigned fl = 0;
+    CHECK(SC38BlockVerdict(x, 2, 0, !SC38SnapComplete(pre2), &fl) == SC38_V_MOHO && (fl & SC38F_INCOMPLETE), "A1 anh truoc thieu -> MO HO du front+am khop");
+    CHECK(SC38BlockVerdict(x, 2, 0, !SC38SnapComplete(pre), &fl) == SC38_V_DU, "A1 anh tron ven, 0 app khac -> co the DU");
+    x[0].f[1] = SC38_CMP_MISMATCH;
+    CHECK(SC38BlockVerdict(x, 2, 0, 1, &fl) == SC38_V_SAI, "A1 khoi dang do van giu LECH");
+    free(post); free(pre2); free(pre);
+}
+
+static void test_a1_plan(void)
+{
+    SC38Plan p;
+    SC38AppRec r;
+    SC38PlanInit(&p, "com.front", SC38_PID_OK);
+    // app khac khong co scene trong anh truoc -> khong chon (khong dung ten dich vu)
+    r = rec("com.svc", SC38_PID_OK, SC38_TRI_YES, 1); r.snapScene = SC38_TRI_NO;
+    CHECK(SC38PlanFeed(&p, &r) == SC38_PICK_NONE && p.rejNoScene == 1, "A1 khac khong scene -> bo");
+    r = rec("com.svc2", SC38_PID_OK, SC38_TRI_YES, 0); r.snapScene = SC38_TRI_UNKNOWN;
+    CHECK(SC38PlanFeed(&p, &r) == SC38_PICK_NONE && p.rejNoScene == 2, "A1 anh KHONG RO -> khong chon khac");
+    r = rec("com.app", SC38_PID_OK, SC38_TRI_YES, 1);
+    CHECK(SC38PlanFeed(&p, &r) == SC38_PICK_OTHER, "A1 khac co scene (ke ca Apple) -> chon");
+    // am co client song trong anh truoc -> khong nhan, ung vien am sau van chon duoc (truoc khi chot)
+    r = rec("com.n1", SC38_PID_NONE, SC38_TRI_NO, 0); r.snapLive = SC38_TRI_YES;
+    CHECK(SC38PlanFeed(&p, &r) == SC38_PICK_NONE && p.rejNegLive == 1 && !p.haveNeg, "A1 am co client song -> bo");
+    r = rec("com.n2", SC38_PID_NONE, SC38_TRI_NO, 0);
+    CHECK(SC38PlanFeed(&p, &r) == SC38_PICK_NEG, "A1 am hop le ke tiep -> chon");
+}
+
 int main(void)
 {
     test_pid_and_strings();
@@ -509,6 +762,10 @@ int main(void)
     test_r21_last_read_gates_call();
     test_r22_evidence_survives_exception();
     test_r23_stop_flag_last();
+    test_a1_snapshot();
+    test_a1_foreground();
+    test_a1_binding_and_gate();
+    test_a1_plan();
     printf("sc038_core_test: %d/%d dat\n", gTotal - gFail, gTotal);
     return gFail ? 1 : 0;
 }
