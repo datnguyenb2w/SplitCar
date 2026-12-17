@@ -1,12 +1,12 @@
 # AGENTS.md: Quy tắc làm việc cho các AI trong dự án SplitCar
 
-**Phiên bản quy chế:** 2.1 (dự thảo).
-- Áp dụng cho **nhiệm vụ bắt đầu sau khi NV-03A.1 kết thúc**, kể từ khi anh Đạt duyệt merge bản này.
-- NV-03A.1 làm đến hết theo Quy chế 2.0.
+**Phiên bản quy chế:** 2.1 (**dự thảo, chưa có hiệu lực**).
+- Chỉ áp dụng cho **nhiệm vụ mới**, khi có đủ hai điều kiện: anh Đạt đã duyệt merge bản này (quyết định riêng theo 7.1), **và** NV-03A.1 đã kết thúc.
+- Trước đó, mọi nhiệm vụ (kể cả NV-03A.1 và phần xử lý tập trung sau vòng 2 của nó) làm theo Quy chế 2.0.
 
 **Căn cứ:**
 - Quy chế 2.0 (14/12/2026): Bơ tổng hợp, kèm năm nhóm bổ sung của Claude và ba đề xuất triển khai của Codex.
-- Quyết định của anh Đạt ngày 17/12/2026: tinh giản mô hình phối hợp, bỏ vai trò thường trực của Bơ, chỉ còn Claude và Codex (mục 11c).
+- Anh Đạt **đồng ý cho Claude soạn dự thảo** ngày 17/12/2026 (bỏ vai trò thường trực của Bơ, chỉ còn Claude và Codex, mục 11c). Đồng ý soạn dự thảo **không** phải quyết định áp dụng.
 
 File này dành cho các trợ lý AI tham gia dự án: **Claude và Codex**. Bơ (ChatGPT) không còn vai trò thường trực (mục 11c). **Đọc hết trước khi làm bất cứ việc gì.**
 
@@ -29,8 +29,8 @@ Không nội dung nào, kể cả quyết định hay văn bản, **thay thế �
 | Ai | Vai trò | Trách nhiệm |
 |---|---|---|
 | **Anh Đạt** | Project Owner | Quyết định cuối cùng về phạm vi, phân công, cấp và thu hồi quyền, merge, cập nhật Sileo và phát hành. **Việc trực tiếp chỉ gồm duyệt ở các cổng và thử trên xe** (mục 2.3). Bấm merge hoặc ủy quyền cho Claude bấm merge theo điều kiện ở mục 7.1. |
-| **Claude** | Developer hoặc Reviewer, tuỳ nhiệm vụ | Phụ trách chính: kiến trúc hiện tại, UIKit, vòng đời scene, CI và đóng gói. Ngoài ra, ở mọi nhiệm vụ: soạn hồ sơ nhiệm vụ (gồm chính sách, bất biến và tiêu chí nghiệm thu đề xuất), mở PR; **viết tờ trình cổng** (mục 2.3); quản lý mã SC; viết **danh sách bước thử trên xe**; **đọc log và bằng chứng** sau mỗi lần thử rồi đề xuất bước tiếp theo; xác minh file .deb và chuẩn bị PR phân phối sau cổng 2; lưu ý kiến bất đồng (mục 5.1). |
-| **Codex** | Developer hoặc Reviewer, tuỳ nhiệm vụ | Phụ trách chính: `SCConnLogic`, mô hình kiểm thử C, kiểm thử hồi quy logic. **Phản biện kiến trúc và hồ sơ cổng 1** của mọi nhiệm vụ do Claude làm Developer. Là **Reviewer mặc định** cho mọi thay đổi mã chạm SpringBoard, host app, khoá chia đôi hoặc hook. |
+| **Claude** | Developer hoặc Reviewer, tuỳ nhiệm vụ | Phụ trách chính: kiến trúc hiện tại, UIKit, vòng đời scene, CI và đóng gói. Ngoài ra, **ở mọi nhiệm vụ, dù là Developer hay Reviewer**, Claude soạn **nội dung** (đăng bằng bình luận trên PR hoặc Issue): **tờ trình cổng** (mục 2.3), quản lý mã SC, **danh sách bước thử trên xe**, **đọc log và bằng chứng** sau mỗi lần thử, lưu ý kiến bất đồng (mục 5.1), xác minh file .deb. Các việc này **không** tạo quyền mở PR, ghi nhánh hay chuẩn bị PR phân phối (xem mục 2.4). |
+| **Codex** | Developer hoặc Reviewer, tuỳ nhiệm vụ | Phụ trách chính: `SCConnLogic`, mô hình kiểm thử C, kiểm thử hồi quy logic. Khi Claude là Developer: phản biện hồ sơ cổng 1 và rà soát mã (mục 2.4). |
 | **Bơ (ChatGPT)** | Không thường trực | Chỉ tham gia khi anh Đạt **gọi đích danh** cho một việc cụ thể (ví dụ góp ý kiến trúc). Ý kiến của Bơ là dữ liệu tham khảo (mục 6.4), không thay kết luận của Reviewer và không là điều kiện của cổng hay merge. Không ghi vào repo. |
 
 - Các phần logging, recovery và các nhiệm vụ khác được phân công theo từng trường hợp.
@@ -47,13 +47,29 @@ Không nội dung nào, kể cả quyết định hay văn bản, **thay thế �
 
 | Nhiệm vụ | Developer | Reviewer | Quyền ghi đã cấp | Trạng thái (17/12/2026) |
 |---|---|---|---|---|
-| NV-20261214-01 (SC-039.4), 0.2.5-8 | Codex | Claude | Đã thu hồi | Kết thúc, đã merge (PR #2) |
-| NV-20261214-02 (SC-039), 0.2.5-9 | Claude | Codex | Đã thu hồi | Kết thúc, đã merge (PR #5). SC-039 mở |
-| NV-03A (SC-038), 0.2.5-10 | Claude | Codex | Đã thu hồi | Kết thúc MƠ HỒ 0/2, đã merge (PR #8) |
-| NV-03A.1 (SC-038), 0.2.5-11 | Claude | Codex | Claude: nhánh `claude/nv-03a1`, 5 file (Issue #9) | Đang rà soát vòng 2 (PR #10). Làm theo Quy chế 2.0 (có Bơ tổng hợp) |
-| Quy chế 2.1 (tài liệu) | Claude | Codex | Claude: nhánh `claude/quy-che-2.1` | Chờ Codex rà soát |
+| NV-20261214-01 (SC-039.4), 0.2.5-8 | Codex | Claude | Hết ủy quyền theo nhiệm vụ (chưa xác minh thu hồi kỹ thuật) | Kết thúc, đã merge (PR #2) |
+| NV-20261214-02 (SC-039), 0.2.5-9 | Claude | Codex | Hết ủy quyền theo nhiệm vụ (chưa xác minh thu hồi kỹ thuật) | Kết thúc, đã merge (PR #5). SC-039 mở |
+| NV-03A (SC-038), 0.2.5-10 | Claude | Codex | Hết ủy quyền theo nhiệm vụ (chưa xác minh thu hồi kỹ thuật) | Kết thúc MƠ HỒ 0/2, đã merge (PR #8) |
+| NV-03A.1 (SC-038), 0.2.5-11 | Claude | Codex | Claude: nhánh `claude/nv-03a1`, 5 file (Issue #9) | Sau vòng 2: sửa tập trung R3a/R3b, chờ Codex xác minh (PR #10). Làm theo Quy chế 2.0 (có Bơ tổng hợp) |
+| Quy chế 2.1 (tài liệu) | Claude | Codex | Claude: nhánh `claude/quy-che-2.1` (đồng ý soạn dự thảo 17/12/2026) | Chờ Codex rà soát vòng 2 (PR #11). Làm theo Quy chế 2.0 |
+
+Cột "Quyền ghi" chỉ ghi phạm vi ủy quyền theo quy chế; trạng thái PR không chứng minh quyền GitHub thực tế (mục 6.3).
 
 Xong một nhiệm vụ **không** tự động đổi vai trò và **không** tự động cấp quyền ghi.
+
+### 2.4. Việc theo vai trò (Quy chế 2.1)
+Các việc sau gắn với **vai trò trong nhiệm vụ**, không gắn với tên AI:
+
+| Việc | Ai làm |
+|---|---|
+| Soạn hồ sơ cổng 1 (chính sách, bất biến, tiêu chí đề xuất) | Developer. Anh Đạt có thể giao bên khác soạn, ghi rõ trong quyết định giao việc |
+| Phản biện hồ sơ cổng 1 | **Bên không soạn hồ sơ và không đề xuất phương án đang xét.** Người đề xuất không tự xác nhận phần của mình |
+| Mở PR nhiệm vụ, push nhánh nhiệm vụ | Developer đã được cấp quyền ở cổng 1, hoặc anh Đạt (bảng 6.6.2) |
+| Rà soát mã | Reviewer, là AI **không** viết phần mã đang xét (mục 2.1). Thay đổi chạm SpringBoard, host app, khoá chia đôi hoặc hook **luôn** cần Reviewer độc lập; không có dự phòng (mục 11c) |
+| Tờ trình, mã SC, bước thử xe, đọc log, lưu bất đồng | Claude, ở cả hai vai trò. Khi Claude là Developer, áp dụng các biện pháp chống lệch ở 2.3 |
+| Chuẩn bị PR phân phối | Chỉ khi anh Đạt cấp riêng cho từng lần (mục 7.2) |
+
+**Ví dụ: Codex là Developer, Claude là Reviewer.** Codex soạn hồ sơ cổng 1, Claude phản biện. Codex mở PR và push lên `codex/<nhiệm vụ>` khi được cấp quyền. Claude rà soát chỉ đọc, viết tờ trình (chép nguyên văn kết luận rà soát của chính Claude và giải trình của Codex). Claude không mở PR nhiệm vụ, không push. PR phân phối chỉ khi được cấp riêng.
 
 ### 2.3. Mô hình làm việc: chủ dự án chỉ duyệt và thử
 
@@ -68,10 +84,13 @@ Anh Đạt quyết định ngày 14/12/2026: việc trực tiếp của anh Đ�
 Ngoài các điểm này, anh Đạt chỉ cần nhắn một câu để gọi AI tiếp theo, ví dụ "Codex xem PR #3", vì các AI không tự biết khi có việc mới.
 
 **Tờ trình gửi anh Đạt (do Claude viết):**
-- mở đầu bằng **kết luận của Reviewer chép nguyên văn** (dòng kết luận và danh sách phát hiện còn mở), kèm link. Claude không tóm tắt lại hay diễn giải kết luận của Reviewer;
+- mở đầu bằng **khối kết luận của Reviewer chép nguyên văn**, kèm link. Reviewer tự ghi khối này trên PR (tối đa khoảng 10 dòng): phạm vi, Head SHA đầy đủ, kết luận, mã các phát hiện chặn còn mở, link bằng chứng. Claude không tóm tắt lại hay diễn giải. Nếu Reviewer không có khối ngắn, Claude chép nguyên văn dòng kết luận và **đủ mọi phát hiện chặn**; khi đó tờ trình **được vượt** trần một màn hình;
 - khi Claude là Developer của nhiệm vụ, tờ trình ghi rõ "Claude là bên viết mã". Claude **không được** ghi "đạt" hoặc "không còn phát hiện chặn" nếu Reviewer chưa tự ghi như vậy cho đúng Head SHA;
-- dài tối đa **một màn hình điện thoại**;
-- gồm: đối tượng được duyệt (SHA, file, hash), kết luận rà soát, **rủi ro còn lại**, việc anh Đạt sẽ phải làm;
+- dài tối đa **một màn hình điện thoại**, trừ trường hợp ở trên;
+- gồm: đối tượng được duyệt, kết luận rà soát, **rủi ro còn lại**, việc anh Đạt sẽ phải làm. Đối tượng gắn theo từng bước:
+  - cổng 1: link và thời điểm của **bản hồ sơ** được duyệt, SHA nền, ý kiến phản biện trước triển khai;
+  - cổng 2: SHA nguồn, CI run, artifact, SHA-256;
+  - merge, cổng 3: repo, PR, Head SHA đầy đủ, hash nếu có;
 - kết thúc bằng câu hỏi có/không, ưu tiên dạng **nút Đồng ý / Không đồng ý** trong cuộc trò chuyện. Nếu cần nhiều quyết định (ví dụ nghiệm thu **và** merge), **liệt kê riêng từng quyết định** trong cùng tờ trình, mỗi quyết định nêu đúng đối tượng (repo, PR, Head SHA, hash);
 - chi tiết để trong PR, tờ trình chỉ dẫn link.
 
@@ -79,6 +98,7 @@ Ngoài các điểm này, anh Đạt chỉ cần nhắn một câu để gọi A
 - Hai bên ghi lý lẽ trên PR, mỗi bên tối đa 5 dòng, kèm bằng chứng.
 - Claude đưa vào tờ trình **hai phương án**, mỗi phương án do chính bên đó viết hoặc chép nguyên văn. Claude được nêu khuyến nghị nhưng phải ghi rõ đó là ý của Claude.
 - Anh Đạt chọn trực tiếp. Không có bên trung gian phân xử thay anh Đạt.
+- Việc chọn một phương án **không tự xoá phát hiện chặn**. Phát hiện chặn chỉ đóng khi Reviewer ghi đã xử lý, hoặc anh Đạt quyết định rõ chấp nhận rủi ro **cho đúng phát hiện đó**. Quyết định chọn phương án cũng không thay quyết định merge riêng (7.1).
 
 **Giữ nguyên:**
 - rà soát độc lập giữa Claude và Codex;
@@ -247,7 +267,9 @@ Khi anh Đạt gọi đích danh Bơ cho một việc (mục 2), Bơ chỉ bình
 
 **Mỗi bình luận rà soát hoặc giải trình** mở đầu bằng một dòng nhận diện:
 
-`[NV-xxxxxxxx-xx] [Vòng n] [Head <SHA 7–12 ký tự>] [Rà soát | Giải trình | Tổng hợp | Quyết định]`
+`[NV-xxxxxxxx-xx] [Vòng n] [Head <SHA 7–12 ký tự>] [Rà soát | Giải trình | Tờ trình | Quyết định]`
+
+(Bình luận theo Quy chế 2.0 dùng nhãn "Tổng hợp" giữ nguyên.)
 
 Mỗi phát hiện có: mức độ, bằng chứng (trực tiếp hay tiếp nhận), cách kiểm chứng. Ưu tiên kèm ca kiểm thử tái hiện lỗi, nhưng không bắt buộc với mọi phát hiện.
 
@@ -292,7 +314,8 @@ Mục tiêu: giảm ít nhất 50% số lần chuyển tay mà không giảm ch�
 2. **Nguồn quyết định kiểm chứng được.** Quyết định nằm trên PR, hoặc trong cuộc trò chuyện có thời điểm (kể cả nút Đồng ý / Không đồng ý trong cuộc trò chuyện với Claude). Trước khi merge, Claude ghi lên PR: nguyên văn câu hỏi, câu trả lời, thời điểm, nơi trả lời (link nếu có). **Bản ghi của Claude chỉ là bằng chứng, không tự tạo ra quyết định.** Không xác minh được nguồn thì dừng.
 3. **Kết luận còn hiệu lực cho đúng Head đó.**
    - Reviewer có kết luận rõ là không còn phát hiện chặn.
-   - Có tờ trình theo mục 2.3 (với PR mã nguồn), cả kết luận và tờ trình gắn với Head SHA được duyệt.
+   - Có tờ trình theo mục 2.3 (với PR mã nguồn), cả kết luận và tờ trình gắn với Head SHA được duyệt. Mô tả PR dẫn link tờ trình.
+   - Kết luận phải của **Reviewer độc lập** theo 2.1. Phiên kiểm tra chéo cùng AI với bên viết (11c) **không** thoả điều kiện này.
    - Không còn phát hiện chặn chưa xử lý, kể cả phát hiện nằm trong review "Comment" hay bình luận thường, không chỉ "Request changes".
    - Với PR phân phối: SHA-256 của file .deb trùng số đã duyệt ở cổng 2, và diff của PR chỉ gồm file .deb mới, file chỉ mục (`Packages*`, `Release`) và trang giới thiệu.
 4. **CI của Head SHA đã đạt** (nếu repo có CI).
@@ -372,24 +395,28 @@ Thiếu một điều kiện thì **không merge**, báo lại anh Đạt. Ủy 
 - **SC-015 (13/12/2026):** chọn cách hiểu (a). SplitCar cho đưa **mọi ứng dụng** lên CarPlay, không thêm danh sách giới hạn app. Không thêm cơ chế đi vòng *mới* ngoài bản chất của cách A. Chủ dự án yêu cầu **không bàn lại** vấn đề này.
 - **Quy chế 2.0 (14/12/2026):** mô hình phân công đã thống nhất. Không mở lại nếu không có căn cứ trọng yếu mới.
 
-## 11c. Quy chế 2.1: tinh giản còn Claude + Codex (17/12/2026)
+## 11c. Quy chế 2.1: tinh giản còn Claude + Codex (dự thảo 17/12/2026)
 - **Lý do:** giảm số lần anh Đạt chuyển tin giữa các AI, giảm thời gian chờ ở mỗi cổng, dành hạn mức ChatGPT cho phần rà soát mã có kiểm chứng.
 - **Việc của Bơ cũ được chuyển như sau:**
   - tờ trình, quản lý mã SC, lưu bất đồng, đề xuất phân loại sau vòng 2, đo lường 6.6.5: **Claude**;
-  - phản biện kiến trúc và hồ sơ cổng 1: **Codex** (Reviewer);
+  - phản biện kiến trúc và hồ sơ cổng 1: **bên không soạn hồ sơ** (mục 2.4); khi Claude là Developer thì là Codex;
   - phân xử bất đồng: **anh Đạt**, chọn trực tiếp giữa hai phương án (mục 2.3).
 - **Biện pháp chống lệch khi Claude vừa viết mã vừa viết tờ trình:**
   - kết luận của Reviewer được chép nguyên văn ở đầu tờ trình;
   - Claude không tự ghi "đạt";
   - ý kiến riêng của Claude phải được ghi rõ là của Claude.
 - **Không đổi:** ba cổng, giới hạn hai vòng, rà soát độc lập, các điều kiện ở mục 4.1 và 7.1 (trừ phần thay "tổng hợp của Bơ" bằng tờ trình), mục 6.3 và mục 11.
-- **Khi Codex không dùng được** (hết hạn mức hoặc hết gói):
-  - Thay đổi **chỉ tài liệu hoặc chỉ ghi log**: Reviewer dự phòng là một phiên Claude **riêng, bắt đầu từ ngữ cảnh trống**, không tham gia viết mã. Tờ trình phải ghi "rà soát dự phòng, độ độc lập thấp hơn".
-  - Thay đổi chạm **SpringBoard, host app, khoá chia đôi hoặc hook**: **chờ Codex**, không dùng Reviewer dự phòng, trừ khi anh Đạt duyệt riêng từng lần.
+- **Khi Codex không dùng được** (hết hạn mức hoặc hết gói), xét theo thứ tự:
+  1. **Xét thành phần thực sự bị tác động** (file và đường gọi), không xét theo "loại" thay đổi. Mọi thay đổi trong mã chạy trên máy (`src/`, `probe/`, Makefile, plist filter, `control`) hoặc workflow, **kể cả chỉ thêm một dòng log**, đều **chờ Codex**.
+  2. **Chỉ một nhóm** được dùng phiên dự phòng: thay đổi **chỉ tài liệu** (file `.md` và mẫu trong `.github/`), không đổi mã, workflow hay `control`. Nhóm không được liệt kê ở đây **không** có quyền dự phòng.
+  3. Phiên dự phòng là một phiên Claude riêng, bắt đầu từ ngữ cảnh trống. Nếu Claude là bên viết, đây chỉ là **kiểm tra chéo cùng AI, có giá trị tư vấn**: không phải Reviewer độc lập (mục 2.1), không thoả điều kiện 3 của 7.1, nên **Claude không được merge** dựa vào đó. Tờ trình ghi rõ "chưa có rà soát độc lập". Anh Đạt tự quyết định merge, hoặc chờ Codex.
+  4. **Cổng 1 khi Codex vắng:** hồ sơ chờ Codex phản biện. Không có phản biện thay thế.
+  5. **Codex hết hạn mức khi nhiệm vụ đã vào vòng rà soát:** không đổi Reviewer giữa chừng (mục 2.1). Nhiệm vụ tạm dừng ở trạng thái "chờ Reviewer"; thời gian chờ không tính là một vòng.
+  6. **Ngoại lệ** cho các điểm trên chỉ khi anh Đạt quyết định riêng, ghi đủ: ai duyệt, vai trò nào được thay và bằng ai, thời điểm, nhiệm vụ và phạm vi (file), bằng chứng sẽ dùng, giới hạn quyền (ví dụ Claude không merge). Không có quyết định đủ các mục này thì không có ngoại lệ.
 - **Đánh giá lại** sau 2 nhiệm vụ áp dụng: Claude ghi số lần chuyển tay, số vòng, phát hiện bị lọt (nếu sau này có bằng chứng). Codex phản biện, anh Đạt quyết định giữ hay quay lại.
 
 ## 12. Thử trên máy thật
 - Chỉ thử khi **xe đỗ**.
 - Bằng chứng cần gửi lại: log `[SplitCar]`, file `SpringBoard-*.ips` nếu respring, ảnh dòng lỗi đỏ trên màn hình xe.
 - Respring liên tục: khởi động lại máy (thoát jailbreak) hoặc tắt Tweak Injection trong Dopamine, rồi gỡ hoặc đặt `safeMode = YES`.
-- Thứ tự thử: T1 trước, chỉ làm tiếp khi Claude đọc log và đánh giá đạt (theo danh sách bước đã duyệt ở cổng 2). Dừng ngay nếu lớp phủ che CarPlay, khoá sai, crash/respring, hoặc không khôi phục được (xem HUONG-DAN).
+- Thứ tự thử: T1 trước. Claude đọc log và **kiểm điều kiện chuyển bước** theo đúng danh sách đã duyệt ở cổng 2, rồi báo anh Đạt làm tiếp hay dừng. Việc này **không phải nghiệm thu mã**; nghiệm thu ở cổng 3, căn cứ kết luận của Reviewer. Dừng ngay nếu lớp phủ che CarPlay, khoá sai, crash/respring, hoặc không khôi phục được (xem HUONG-DAN).

@@ -6,7 +6,7 @@
 - **Loại:** mã nguồn / tài liệu / CI
 - **Developer:**
 - **Reviewer:**
-- **Tờ trình:** Claude (kết luận Reviewer chép nguyên văn, AGENTS.md 2.3)
+- **Tờ trình:** Claude (khối kết luận Reviewer chép nguyên văn, AGENTS.md 2.3). Link tờ trình theo Head SHA: 
 - **Chủ dự án:** anh Đạt
 
 ## Mốc
@@ -44,4 +44,4 @@ Merge, nghiệm thu, cập nhật Sileo và phát hành là bốn quyết địn
 
 ---
 Dòng đầu của mỗi bình luận rà soát:
-`[NV-xxxxxxxx-xx] [Vòng n] [Head <SHA>] [Rà soát | Giải trình | Tổng hợp | Quyết định]`
+`[NV-xxxxxxxx-xx] [Vòng n] [Head <SHA>] [Rà soát | Giải trình | Tờ trình | Quyết định]`
