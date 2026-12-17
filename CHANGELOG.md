@@ -783,3 +783,17 @@ Quy chế 2.0 được chủ dự án phê duyệt và có hiệu lực từ 14/
 - **Test:** 119/119 (cc, c++, clang, clang++; ASan và UBSan). Đã thêm đối chứng của Codex: lần đọc cuối KHONG RO hoặc có tiến trình thì 0 lần gọi; "trước" lấy từ lần đọc cuối; PID quan sát được qua ngoại lệ; mẫu âm cuối có cờ DA DUNG.
 - **Kiểm tra độ nhạy:** bắt 50/50 lỗi cài vào bản sao.
 - **Thử trên xe:** chưa thử.
+
+### CI: tách build Probe, chỉ chạy khi `probe/` thay đổi (Claude, 17/12/2026)
+- **Căn cứ:** anh Đạt yêu cầu ngày 17/12/2026 lúc 20:49 ("Em làm đi"), sau khi CI bị chặn vì hết phút macOS miễn phí của repo riêng tư (máy macOS tính gấp 10 lần).
+- **Sửa gì:**
+  - `build.yml` chỉ build gói chính. Vẫn chạy kiểm thử `conn_model` và `redact_test` trước khi build, khi push mọi nhánh.
+  - `build-probe.yml` mới build Probe, **chỉ** khi push có thay đổi trong `probe/**` hoặc chính file này. Vẫn chạy tay được.
+  - Các bước, phiên bản Theos/SDK/Xcode và tên artifact giữ nguyên như job `build-probe` cũ.
+- **Vì sao:** mỗi push tốn 2 job macOS × ~2 phút. Probe không đổi từ lâu nên build lại là thừa. Bỏ job này giảm khoảng một nửa số phút mỗi lần push.
+- **Ảnh hưởng:**
+  - Push không chạm `probe/` sẽ không có artifact Probe mới; artifact cũ vẫn dùng được.
+  - Điều kiện CI ở AGENTS.md 7.1 xét workflow "Build SplitCar" của đúng Head. Khi PR có đổi `probe/` thì xét cả "Build Probe".
+  - Phần `env` lặp lại ở hai file và phải sửa đồng bộ.
+- **Không đổi:** mã tweak, Probe, test, `control`.
+- **Kết quả:** chưa chạy được vì Billing còn chặn. **Thử trên xe:** không áp dụng.
