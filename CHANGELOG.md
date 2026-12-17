@@ -675,3 +675,111 @@ Quy chế 2.0 được chủ dự án phê duyệt và có hiệu lực từ 14/
 - `diag_core_test.c`: 118 phép kiểm, đạt.
 - Kiểm tra độ nhạy: bắt được 12/12 lỗi cài.
 - Đối chứng hàng đợi (mô hình tách điều kiện nhận từ `SCFileLog.mm`): số dòng an toàn được nhận **giống hệt** khi bật và tắt chẩn đoán, ở mức 250–256/256 với 0–40 dòng `[diag]`.
+
+## 0.2.5-10 • NV-03A • SC-038 đo khô danh tính scene, chỉ chẩn đoán (Claude, 15/12/2026)
+
+**Căn cứ:** cổng 1 tại Issue #7 (issuecomment-7736638901), kèm toàn bộ điều kiện phản biện của Codex (issuecomment-7736485180). Nền là main `b8fe2b907e810f3bb9aba23bfe9e52c235f525d6`.
+
+**Không đổi:**
+- khoá chia đôi; đường host `SCAppSlot`;
+- `SCConnLogic`; các hook;
+- `SCSplitWindow`, vẫn đo một lần mỗi cửa sổ;
+- workflow.
+
+**`src/SCSupport.mm`:**
+- **Lõi C thuần mới** (đầu file, tiền tố `SC38`), dùng cho chọn mẫu và kết luận:
+  - PID chỉ hợp lệ khi là số nguyên dương ≤ INT_MAX. Hai PID 0 hoặc hai chuỗi rỗng không bao giờ được tính là KHOP.
+  - Loại trùng theo bundle hợp lệ, không theo con trỏ.
+  - Lấy tối đa 2 app khác có tiến trình.
+  - Mẫu âm phải đủ ba điều kiện: không phải com.apple.\*, `processState` nil, **và** danh sách `runningApplications` (nguồn độc lập thứ hai) xác nhận app không chạy. Thiếu nguồn này thì không chọn mẫu âm.
+  - Kết luận khối theo thứ tự ưu tiên SAI > BẤT THƯỜNG > MƠ HỒ > ĐỦ. ĐỦ chỉ có giá trị trong phạm vi khối đó.
+- **`SCSceneIdentityDryRun`:**
+  - App phía trước lấy từ getter riêng, và phải có bundle hợp lệ cùng PID hợp lệ. Không lấy app đầu tiên có PID thay vào.
+  - Duyệt tối đa 400 app, dừng ngay khi đủ mẫu, ghi rõ nếu bị cắt vì giới hạn.
+  - Thay `isRunning` (iOS 16.7.10 không có) bằng `processState` → `pid`, dùng cùng một quy tắc khi chọn mẫu và khi đo.
+  - Với mẫu dương: kiểm PID ổn định trước và sau lời gọi; identity phải đúng lớp `FBSSceneIdentity`; đếm số scene của app (nhiều scene thì ghi KHONG RO); so 4 trường.
+  - Với mẫu âm: phát sinh tiến trình, hoặc có scene với client còn sống, thì ghi BẤT THƯỜNG.
+  - Khối log đánh số "lan k", có dòng `KET LUAN KHOI`.
+  - Danh sách "KHONG RO" chỉ hiện tối đa 8 mục.
+  - Không ghi PID thô. Vẫn lọc SC-036 trước khi ghi ra cả hai kênh.
+- **`SCDumpSceneSelectors`:**
+  - Giữ trần 100 dòng.
+  - Dòng ứng viên `sceneIdentityForApplication:createPrimaryIfRequired:…` luôn được giữ.
+  - Dành tối đa 15 dòng cho method có "running" hoặc "process" của SBApplication và SBApplicationController.
+  - Ghi riêng số dòng bị bỏ của từng nhóm.
+  - Lỗi chỉ ghi tên ngoại lệ.
+
+**`src/common.h`:** chỉ sửa chú thích đường dẫn plist.
+
+**`HUONG-DAN.md`:**
+- Đường dẫn plist trên Dopamine là `/var/jb/var/mobile/Library/Preferences/vn.splitcar.plist`.
+- Không tạo thêm bản ở `/var/mobile/...`.
+- Dùng Reboot Userspace và kiểm hiệu lực bằng log.
+- Thêm mục 0.2.5-10: 2 lần đo trên 2 cửa sổ khác nhau, mỗi lần với một app phía trước khác nhau.
+
+**`control`:** 0.2.5-10.
+
+**Test mới `tests/sc038_core_test.c`:**
+- 63 phép kiểm, đạt khi biên dịch bằng cả cc, c++, clang và clang++ với `-Wall -Wextra -Werror`.
+- Kiểm tra độ nhạy: bắt được 25/25 lỗi cài vào bản sao.
+- Workflow không đổi, nên test chạy độc lập (giống `diag_core_test.c`).
+
+**Thử trên xe:** chưa thử. Chỉ thử sau cổng 2.
+
+### NV-03A vòng 2 — sửa theo rà soát vòng 1 của Codex (Claude, 16/12/2026)
+
+**Căn cứ:** PR #8, review 6355265866 (R1–R6). Phạm vi giữ đúng NV-03A: không mở khoá, không đổi đường host hay `SCSplitWindow`.
+
+- **R1 — mẫu âm:**
+  - Tách ba trạng thái: *đọc được ra nil*, *không đọc được*, *có bằng chứng sống*.
+  - Thêm `SC38Get` trả về trạng thái đọc; `SC38PidOfApp` chỉ ghi NONE khi `processState` đọc được và bằng nil.
+  - Client của scene theo identity có ba trạng thái NONE / UNKNOWN / LIVE.
+  - KHONG RO thì mẫu âm là KHONG RO, **không** còn gộp vào BAT THUONG.
+  - Danh sách `runningApplications` không được dùng khi rỗng, hoặc mâu thuẫn với app có PID (kể cả app phía trước); khi đó bỏ mẫu âm ở `SC38PlanFinish`.
+  - Mẫu âm có danh tính được ghi là "tuổi chưa xác định".
+- **R2 — kiểm và dừng:**
+  - Thêm bộ chạy C `SC38RunPlan`: mỗi mẫu gọi ứng viên tối đa 1 lần.
+  - Ngay trước khi gọi, kiểm lại mẫu (`SC38Pre`): đúng lớp SBApplication, đúng bundle đã chọn, trạng thái tiến trình hợp vai trò. Mất điều kiện thì **không gọi**.
+  - Gặp BAT THUONG thì **dừng mọi lần gọi tiếp theo** và giữ cờ DA DUNG, kể cả khi kết luận là SAI.
+  - Mẫu âm được gọi cuối cùng.
+- **R3 — khối dở dang:**
+  - Toàn bộ bước xử lý từng mẫu nằm trong callback có `@try`.
+  - Mẫu chưa tới vẫn được điền sẵn, và được tính là KHONG RO.
+  - Có ngoại lệ ngoài phép đo, hoặc hết ngân sách, thì ghi "khối dở dang" và không cho ra ĐỦ. LECH hoặc BAT THUONG đã thấy vẫn được giữ.
+- **R4 — HUONG-DAN:**
+  - Gộp T1 vào lần đo A: kiểm T1 bằng mắt, **chưa chạm**; mở A rồi mới chạm lần đầu. Lỡ chạm trước thì lấy cửa sổ `#` mới.
+  - Bỏ chỉ dẫn xoá plist dựa vào đường dẫn.
+- **R5 — ghép scene:**
+  - Scene duy nhất trong `allScenes` phải trùng identifier với scene của handle; không ghép được thì KHONG RO.
+  - PID được đọc lại ở cuối khoảng quan sát.
+  - Chuỗi có NUL nhúng bị loại (`SC38StrLenOKN`).
+- **R6 — chi phí và log:**
+  - Ngân sách 3000 lần đọc getter mỗi lần đo; vượt thì dừng.
+  - Danh sách lý do "KHONG RO" tối đa 8 mục, gộp ngay khi thu.
+  - Khối metadata được lọc qua SC-036 trước cả hai kênh; dòng ứng viên tối đa 5; tổng ≤ 100.
+  - Các giới hạn được ghi trong HUONG-DAN và trong dòng kết luận.
+- **Test** `tests/sc038_core_test.c`:
+  - 97 phép kiểm, đạt với cc, c++, clang, clang++; đạt cả khi chạy với ASan và UBSan (gcc và g++).
+  - Thêm hồi quy R1, R2 (bộ chạy giả lập đếm số lần gọi), R3, R5, và ca ZERO mà Codex chỉ ra.
+  - Kiểm tra độ nhạy bắt được 39/39 lỗi cài vào bản sao.
+- **Thử trên xe:** chưa thử.
+
+### NV-03A sửa tập trung R2.1–R2.3 (Claude, 16/12/2026)
+
+**Căn cứ:** quyết định của anh Đạt (Bơ ghi tại PR #8, issuecomment-7749216025) theo review vòng 2 của Codex (6359648608). Chỉ sửa trong `src/SCSupport.mm`, bổ sung test. Metadata khi diagDryRun OFF giữ nguyên.
+
+- **R2.1 — lần đọc cuối quyết định lời gọi:**
+  - `SC38Pre` thực hiện **lần đọc trạng thái cuối** trước khi gọi.
+  - Bộ chạy C quyết định có gọi hay không bằng `SC38PreAllows` theo vai trò: mẫu dương cần PID dương, mẫu âm cần NONE. Kết quả của chính lần đọc đó được dùng làm dữ liệu "trước" cho `SC38Measure`.
+  - `SC38Measure` **không đọc lại** trước khi gọi.
+  - Hết ngân sách, hoặc KHONG RO ở lần đọc cuối, thì không gọi.
+  - Chỉ đếm những lần thực sự chạm ứng viên (`called` được đặt ngay lúc gọi).
+  - Mẫu âm lưu thêm `negBefore`.
+- **R2.2 — giữ bằng chứng qua ngoại lệ:**
+  - Mẫu âm: lưu `negAfter`/`negClient` ngay khi đọc được. Bằng chứng sống (có PID sau lời gọi, hoặc client sống) vẫn là BAT THUONG dù getter sau đó ném ngoại lệ. Ngoại lệ không kèm bằng chứng sống thì là KHONG RO.
+  - Mẫu dương: LECH trên mẫu ổn định không bị ngoại lệ xảy ra sau đó che mất.
+- **R2.3 — cờ dừng:**
+  - Mẫu làm dừng bộ chạy được đánh dấu `stoppedHere`, nên cờ DA DUNG có cả khi mẫu âm là mẫu cuối, kể cả khi kết luận là SAI.
+- **Test:** 119/119 (cc, c++, clang, clang++; ASan và UBSan). Đã thêm đối chứng của Codex: lần đọc cuối KHONG RO hoặc có tiến trình thì 0 lần gọi; "trước" lấy từ lần đọc cuối; PID quan sát được qua ngoại lệ; mẫu âm cuối có cờ DA DUNG.
+- **Kiểm tra độ nhạy:** bắt 50/50 lỗi cài vào bản sao.
+- **Thử trên xe:** chưa thử.
