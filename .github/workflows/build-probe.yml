@@ -1,6 +1,9 @@
 name: Build Probe
 
 # Chi chay khi Probe hoac chinh file nay thay doi; van chay tay duoc (workflow_dispatch).
+# Bo loc paths xet diff CUA LAN PUSH, khong xet ca PR (khi push tag, GitHub bo qua paths).
+# Quy tac CI dung Head (CHANGELOG 17/12/2026): PR cham probe/** hoac file nay thi
+# "Build Probe" phai THANH CONG tai dung Head SHA; thieu run dung Head thi dung, khong dung run cu.
 on:
   push:
     paths:
