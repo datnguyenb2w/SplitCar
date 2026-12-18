@@ -1,11 +1,21 @@
-# Mẫu hồ sơ nhiệm vụ SplitCar (Quy chế 2.0, AGENTS.md mục 6.1)
+# Mẫu hồ sơ nhiệm vụ SplitCar (Quy chế 2.1, AGENTS.md mục 6.1)
+
+**Phiên bản mẫu:** `yaml_phien_ban: 2` (Quy chế 2.1). Hồ sơ đã lập theo mẫu 2.0 (`yaml_phien_ban: 1`) **giữ nguyên, không sửa lại**. Ánh xạ khoá cũ sang mới:
+
+| Mẫu 2.0 | Mẫu 2.1 |
+|---|---|
+| `nguoi.tong_hop: bo` | `nguoi.to_trinh: claude` |
+| `ky_thuat.ket_luan_bo` | `ky_thuat.to_trinh` |
+| `thay_doi_tieu_chi[].danh_gia_bo` | `thay_doi_tieu_chi[].danh_gia_reviewer` |
+| `chu_du_an.cong_2.can_cu_tong_hop_bo` | `chu_du_an.cong_2.can_cu_to_trinh` |
+| trạng thái `cho-tong-hop` | trạng thái `cho-to-trinh` |
 
 **Lưu hồ sơ ở đâu:**
-- Lưu **ngoài commit đang được rà soát**: trong Project, trong Control Center, hoặc trong một commit tài liệu riêng sau khi đã chốt kết luận. Lý do: nếu sửa hồ sơ ngay trong commit đang rà thì SHA đổi, sinh ra vòng lặp cập nhật SHA (AGENTS.md mục 6.1).
+- Lưu **ngoài commit đang được rà soát**: trên PR hoặc Issue của nhiệm vụ, trong Project, hoặc trong một commit tài liệu riêng sau khi đã chốt kết luận. Lý do: nếu sửa hồ sơ ngay trong commit đang rà thì SHA đổi, sinh ra vòng lặp cập nhật SHA (AGENTS.md mục 6.1).
 - Tên file gợi ý: `docs/nhiem-vu/<ma_nhiem_vu>.md`.
 
 **Phần YAML:**
-- Dùng cho SplitCar Control Center đọc tự động. **Giữ nguyên tên các khoá.**
+- Chỉ để dễ đọc và đối chiếu. **Không có công cụ đọc tự động** (Control Center đã ngừng, AGENTS.md mục 9); không viết công cụ mới.
 - YAML **chỉ là dữ liệu mô tả**. Không dùng YAML để cấp quyền (AGENTS.md mục 6.3).
 
 **Hồ sơ tách ba phần riêng:**
@@ -17,7 +27,7 @@
 
 ```markdown
 ---
-yaml_phien_ban: 1
+yaml_phien_ban: 2
 ma_nhiem_vu: NV-YYYYMMDD-01
 loai: ma-nguon                  # ma-nguon | tai-lieu | chan-doan | phan-phoi
 ma_sc: [SC-039.2]               # hoặc [] kèm ly_do_khong_ap_dung
@@ -26,7 +36,7 @@ tieu_de: "<mô tả ngắn>"
 nguoi:
   developer: claude             # claude | codex
   reviewer: codex               # phải khác developer (AGENTS.md 2.1)
-  tong_hop: bo
+  to_trinh: claude              # người soạn tờ trình (AGENTS.md 2.3, 2.4)
   chu_du_an: anh-dat
 
 ma_nguon:
@@ -44,7 +54,7 @@ quyen:                          # chỉ là bản ghi; quyền thật phải c�
   thu_hoi_ngay: null
 
 cong_viec:
-  trang_thai: du-thao           # du-thao | cho-cong-1 | dang-trien-khai | dang-ra-soat | cho-tong-hop | cho-cong-2 | dang-thu | cho-cong-3 | ket-thuc | huy
+  trang_thai: du-thao           # du-thao | cho-cong-1 | dang-trien-khai | dang-ra-soat | cho-to-trinh | cho-cong-2 | dang-thu | cho-cong-3 | ket-thuc | huy
   vong_phan_bien: 0             # tối đa hai vòng phản biện tự động (AGENTS.md 5)
 
 ky_thuat:
@@ -69,14 +79,14 @@ ky_thuat:
   #       cach_kiem_chung: "<lệnh/kịch bản/ca test tái hiện>"
   #       de_xuat_sua: "<...>"
   #       tra_loi_developer: null   # dong-y | mot-phan | khong, kèm lý do
-  ket_luan_bo: null             # { sha: <SHA đầy đủ>, ket_luan: dat|can-du-lieu-thiet-bi|hoan|chua-dat-an-toan, bao_cao: "...", ngay: ... }
-  thay_doi_tieu_chi: []         # { ngay, tieu_chi_cu, tieu_chi_moi, ly_do, anh_huong, danh_gia_bo, duyet: anh-dat|chua }
+  to_trinh: null                # { sha: <SHA đầy đủ>, link_ket_luan_reviewer: "...", link_to_trinh: "...", de_xuat_phan_loai: dat|can-du-lieu-thiet-bi|hoan|chua-dat-an-toan, y_kien_reviewer: dong-y|khong|chua, ngay: ... }
+  thay_doi_tieu_chi: []         # { ngay, tieu_chi_cu, tieu_chi_moi, ly_do, anh_huong, danh_gia_reviewer, duyet: anh-dat|chua }
 
 # Mỗi quyết định PHẢI tham chiếu đúng đối tượng được duyệt (hồ sơ, SHA, artifact, SHA-256, PR).
 # Quyết định KHÔNG tự kế thừa sang SHA/phiên bản/artifact khác khi chưa được anh Đạt xác nhận lại.
 chu_du_an:
   cong_1: { duyet: false, ngay: null, ho_so: null, commit_co_so: null, quyen_cap: [] }
-  cong_2: { duyet: false, ngay: null, sha_nguon: null, ci_run: null, artifact: null, sha256_deb: null, can_cu_ra_soat: null, can_cu_tong_hop_bo: null }
+  cong_2: { duyet: false, ngay: null, sha_nguon: null, ci_run: null, artifact: null, sha256_deb: null, can_cu_ra_soat: null, can_cu_to_trinh: null }
   cong_3: { duyet: false, ngay: null, sha256_deb: null, ket_qua: null }
   merge: { quyet_dinh: null, sha: null, nhanh_dich: null, ngay: null }
   nghiem_thu: { quyet_dinh: null, sha: null, ngay: null }
@@ -96,7 +106,7 @@ khong_ap_dung: []               # vd: [{ muc: ci, ly_do: "nhiệm vụ chỉ s�
 - Những gì đã thấy trên thiết bị hoặc trong log.
 - Những gì **chưa** quan sát được.
 
-## 3. Chính sách và bất biến (Bơ chốt, duyệt ở cổng 1)
+## 3. Chính sách và bất biến (người soạn hồ sơ đề xuất, bên còn lại phản biện, duyệt ở cổng 1; AGENTS.md 2.4)
 - Hành vi bắt buộc.
 - Hành vi khi thiếu dữ liệu (fail-closed).
 - Bất biến an toàn. Tiêu chí phải độc lập với trạng thái nội bộ của mã đang kiểm.
@@ -122,16 +132,17 @@ Bảng bắt đầu **rỗng**. Mỗi dòng tương ứng một phát hiện c�
 | Lượt | SHA đầy đủ | Người rà / báo cáo | # | Mức độ | file:dòng | Phân loại | Tác động | Nguồn bằng chứng (trực tiếp / tiếp nhận từ …) | Cách kiểm chứng | Đề xuất sửa | Developer trả lời | Hiệu lực |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
 
-## 9. Bất đồng (Bơ lưu riêng từng điểm, AGENTS.md 5.1)
-| Điểm | Claude | Codex | Bơ | Bằng chứng | Ảnh hưởng | Cần anh Đạt phân xử |
-|---|---|---|---|---|---|---|
+## 9. Bất đồng (Claude lưu riêng từng điểm, Codex kiểm phần của mình; AGENTS.md 5.1)
+| Điểm | Claude | Codex | Bằng chứng | Ảnh hưởng | Cần anh Đạt phân xử |
+|---|---|---|---|---|---|
 
-## 10. Kết luận của Bơ
-- Phân loại sau tối đa hai vòng phản biện tự động: Đạt / Cần dữ liệu thiết bị / Hoãn / Chưa đạt an toàn.
+## 10. Tờ trình và phân loại
+- Tờ trình theo AGENTS.md 2.3: khối kết luận Reviewer chép nguyên văn ở đầu. Lưu link kết luận gốc và link tờ trình, theo đúng SHA.
+- Phân loại sau tối đa hai vòng phản biện tự động: Đạt / Cần dữ liệu thiết bị / Hoãn / Chưa đạt an toàn. Claude đề xuất, Reviewer ghi đồng ý hay không, anh Đạt quyết.
 
 ## 11. Quyết định của chủ dự án
 - Cổng 1: duyệt hồ sơ, commit cơ sở, quyền cấp.
-- Cổng 2: duyệt SHA nguồn, CI run, artifact, SHA-256; căn cứ là kết luận rà soát còn hiệu lực và tổng hợp của Bơ.
+- Cổng 2: duyệt SHA nguồn, CI run, artifact, SHA-256; căn cứ là kết luận rà soát còn hiệu lực và tờ trình (AGENTS.md 2.3).
 - Cổng 3.
 - Merge, nghiệm thu, cập nhật Sileo, phát hành: ghi **riêng** từng quyết định, mỗi quyết định có **đối tượng cụ thể**.
 - Quyết định không kế thừa sang phiên bản khác khi chưa được xác nhận lại.
