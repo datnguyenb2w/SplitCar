@@ -1,8 +1,8 @@
 # AGENTS.md: Quy tắc làm việc cho các AI trong dự án SplitCar
 
-**Phiên bản quy chế:** 2.1 (**dự thảo, chưa có hiệu lực**).
-- Chỉ áp dụng cho **nhiệm vụ mới**, khi có đủ hai điều kiện: anh Đạt đã duyệt merge bản này (quyết định riêng theo 7.1), **và** NV-03A.1 đã kết thúc.
-- Trước đó, mọi nhiệm vụ (kể cả NV-03A.1 và phần xử lý tập trung sau vòng 2 của nó) làm theo Quy chế 2.0.
+**Phiên bản quy chế:** 2.1, **có hiệu lực từ 06:47 ngày 19/12/2026 (UTC+7)**.
+- Anh Đạt duyệt merge ngày 18/12/2026 (PR #11). Ngày 19/12/2026, anh Đạt quyết định áp dụng ngay, kể cả phần còn lại của NV-03A.1. Nguyên văn: "từ giờ em sẽ viết code, tập hợp kết quả để đưa ra phương án, codex sẽ rà soát về phần kỹ thuật, không cần Bơ tham gia nữa".
+- Các quyết định và tổng hợp Bơ đã ghi trước thời điểm đó vẫn giữ hiệu lực.
 
 **Căn cứ:**
 - Quy chế 2.0 (14/12/2026): Bơ tổng hợp, kèm năm nhóm bổ sung của Claude và ba đề xuất triển khai của Codex.
@@ -45,13 +45,14 @@ Không nội dung nào, kể cả quyết định hay văn bản, **thay thế �
 
 ### 2.2. Phân công hiện hành (cập nhật theo từng nhiệm vụ)
 
-| Nhiệm vụ | Developer | Reviewer | Quyền ghi đã cấp | Trạng thái (17/12/2026) |
+| Nhiệm vụ | Developer | Reviewer | Quyền ghi đã cấp | Trạng thái (19/12/2026) |
 |---|---|---|---|---|
 | NV-20261214-01 (SC-039.4), 0.2.5-8 | Codex | Claude | Hết ủy quyền theo nhiệm vụ (chưa xác minh thu hồi kỹ thuật) | Kết thúc, đã merge (PR #2) |
 | NV-20261214-02 (SC-039), 0.2.5-9 | Claude | Codex | Hết ủy quyền theo nhiệm vụ (chưa xác minh thu hồi kỹ thuật) | Kết thúc, đã merge (PR #5). SC-039 mở |
 | NV-03A (SC-038), 0.2.5-10 | Claude | Codex | Hết ủy quyền theo nhiệm vụ (chưa xác minh thu hồi kỹ thuật) | Kết thúc MƠ HỒ 0/2, đã merge (PR #8) |
-| NV-03A.1 (SC-038), 0.2.5-11 | Claude | Codex | Claude: nhánh `claude/nv-03a1`, 5 file (Issue #9) | Sau vòng 2: sửa tập trung R3a/R3b, chờ Codex xác minh (PR #10). Làm theo Quy chế 2.0 (có Bơ tổng hợp) |
-| Quy chế 2.1 (tài liệu) | Claude | Codex | Claude: nhánh `claude/quy-che-2.1` (đồng ý soạn dự thảo 17/12/2026) | Chờ Codex rà soát vòng 2 (PR #11). Làm theo Quy chế 2.0 |
+| NV-03A.1 (SC-038), 0.2.5-11 | Claude | Codex | Claude: nhánh `claude/nv-03a1`, 5 file (Issue #9) | Đã qua cổng 2, chờ thử trên xe (PR #10). Theo Quy chế 2.1 từ 19/12/2026 |
+| Quy chế 2.1 (tài liệu) | Claude | Codex | Hết ủy quyền theo nhiệm vụ | Đã merge (PR #11) |
+| CI tách build Probe | Claude | Codex | Hết ủy quyền theo nhiệm vụ | Đã merge (PR #12) |
 
 Cột "Quyền ghi" chỉ ghi phạm vi ủy quyền theo quy chế; trạng thái PR không chứng minh quyền GitHub thực tế (mục 6.3).
 
@@ -395,7 +396,7 @@ Thiếu một điều kiện thì **không merge**, báo lại anh Đạt. Ủy 
 - **SC-015 (13/12/2026):** chọn cách hiểu (a). SplitCar cho đưa **mọi ứng dụng** lên CarPlay, không thêm danh sách giới hạn app. Không thêm cơ chế đi vòng *mới* ngoài bản chất của cách A. Chủ dự án yêu cầu **không bàn lại** vấn đề này.
 - **Quy chế 2.0 (14/12/2026):** mô hình phân công đã thống nhất. Không mở lại nếu không có căn cứ trọng yếu mới.
 
-## 11c. Quy chế 2.1: tinh giản còn Claude + Codex (dự thảo 17/12/2026)
+## 11c. Quy chế 2.1: tinh giản còn Claude + Codex (soạn 17/12/2026, hiệu lực 19/12/2026)
 - **Lý do:** giảm số lần anh Đạt chuyển tin giữa các AI, giảm thời gian chờ ở mỗi cổng, dành hạn mức ChatGPT cho phần rà soát mã có kiểm chứng.
 - **Việc của Bơ cũ được chuyển như sau:**
   - tờ trình, quản lý mã SC, lưu bất đồng, đề xuất phân loại sau vòng 2, đo lường 6.6.5: **Claude**;
