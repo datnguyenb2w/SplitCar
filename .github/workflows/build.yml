@@ -11,7 +11,9 @@ env:
   SDK_NAME: iPhoneOS16.5.sdk
   XCODE_APP: /Applications/Xcode_16.4.app
 
-# SC-014: hai job doc lap (goi chinh loi khong chan Probe), moi goi mot artifact rieng
+# SC-014: goi chinh va Probe build doc lap, moi goi mot artifact rieng.
+# 17/12/2026 (anh Dat duyet): Probe tach sang build-probe.yml, chi chay khi probe/ thay doi,
+# de giam phut macOS (tinh gap 10 lan). File nay chi build goi chinh.
 jobs:
   build:
     strategy:
@@ -20,8 +22,6 @@ jobs:
         include:
           - package: splitcar
             dir: .
-          - package: probe
-            dir: probe
     name: build-${{ matrix.package }}
     runs-on: macos-15
     steps:

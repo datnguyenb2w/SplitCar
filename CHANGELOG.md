@@ -888,3 +888,31 @@ Quy chế 2.0 được chủ dự án phê duyệt và có hiệu lực từ 14/
   - Thêm ca cho `SC38SnapPostLive` (ảnh thiếu có/không có bằng chứng, ảnh đủ vắng mặt, phần tử chưa xác thực), ca ảnh trước giữ tiêu chí cũ, và ca LECH không suy ra từ mẫu không ổn định, identity sai lớp, mẫu chưa gọi, mẫu âm.
 - **Kiểm tra độ nhạy:** 103/104. Đột biến còn lọt là bỏ dòng cờ BẤT THƯỜNG độc lập; đột biến này **tương đương**, vì `SC38Classify` đã trả BẤT THƯỜNG trước tiên với cùng điều kiện. Dòng đó vẫn được giữ để hai cờ tường minh.
 - **Thử trên xe:** chưa thử. **CI:** xem PR.
+
+### CI: tách build Probe, chỉ chạy khi `probe/` thay đổi (Claude, 17/12/2026)
+- **Căn cứ:** anh Đạt yêu cầu ngày 17/12/2026 lúc 20:49 ("Em làm đi"), sau khi CI bị chặn vì hết phút macOS miễn phí của repo riêng tư (máy macOS tính gấp 10 lần).
+- **Sửa gì:**
+  - `build.yml` chỉ build gói chính. Vẫn chạy kiểm thử `conn_model` và `redact_test` trước khi build, khi push mọi nhánh.
+  - `build-probe.yml` mới build Probe, **chỉ** khi push có thay đổi trong `probe/**` hoặc chính file này. Vẫn chạy tay được.
+  - Các bước, phiên bản Theos/SDK/Xcode và tên artifact giữ nguyên như job `build-probe` cũ.
+- **Vì sao:** mỗi push tốn 2 job macOS × ~2 phút. Probe không đổi từ lâu nên build lại là thừa. Bỏ job này giảm khoảng một nửa số phút mỗi lần push.
+- **Ảnh hưởng:**
+  - Push không chạm `probe/` thì không có artifact Probe mới. Artifact cũ chỉ có giá trị với SHA và phê duyệt cũ của nó, không làm bằng chứng cho Head mới.
+  - Phần `env` lặp lại ở hai file, phải sửa đồng bộ. Khi đổi toolchain, so hai khối trên cùng PR và kiểm phiên bản thực chạy qua log.
+- **Quy tắc CI đúng Head cho điều kiện 4 của AGENTS.md 7.1** (sửa R1 theo review Codex 6392767652):
+  - Bộ lọc `paths` xét diff **của từng lần push**, không xét cả PR. Vì vậy:
+    - "Build SplitCar" phải **thành công tại đúng Head SHA**.
+    - Nếu diff của PR (so với nhánh đích) chạm `probe/**` **hoặc** `.github/workflows/build-probe.yml`, thì "Build Probe" cũng phải **thành công tại đúng Head SHA**.
+  - Nếu một run cần thiết đang lỗi thì **không bỏ qua**.
+  - Nếu thiếu run tại đúng Head (ví dụ lần push cuối chỉ sửa tài liệu) thì **dừng**. Không dùng run của SHA cũ; chạy lại run cũ cũng không chuyển nó sang SHA mới. Cách lấy run đúng Head:
+    - chạy tay "Build Probe" trên nhánh nhiệm vụ, rồi đối chiếu `head_sha` của run với Head. Chỉ dùng được khi workflow đã có trên nhánh mặc định;
+    - hoặc đưa thay đổi liên quan vào commit Head.
+  - Nhánh `main` hiện không bật bảo vệ nhánh (API trả "Branch not protected"), nên không có check bắt buộc nào bị treo Pending khi workflow không chạy.
+- **Theo dõi, không sửa trong phạm vi này:**
+  - R2: nếu thiếu `probe/control`, bước kiểm báo `ok=0` và run vẫn xanh mà không tạo gói. Lỗi này có sẵn từ `build.yml` cũ. Khi cần bằng chứng build, kiểm job thực sự chạy bước đóng gói và có artifact. Có thể tách thành nhiệm vụ riêng.
+  - R3: khi push tag, GitHub bỏ qua `paths`, nên "Build Probe" vẫn chạy. Dự án hiện không dùng tag. Chạy tay luôn được phép.
+- **Không đổi:** mã tweak, Probe, test, `control`.
+- **Kết quả:**
+  - Head `7ceac0f`: "Build SplitCar" 50068130574 và "Build Probe" 50068130731 đều thành công, sau khi repo chuyển sang công khai và chạy lại.
+  - Commit sửa R1 có chạm `build-probe.yml`, nên cả hai workflow tự chạy tại Head mới.
+  - **Thử trên xe:** không áp dụng.
