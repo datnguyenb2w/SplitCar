@@ -784,6 +784,111 @@ Quy chế 2.0 được chủ dự án phê duyệt và có hiệu lực từ 14/
 - **Kiểm tra độ nhạy:** bắt 50/50 lỗi cài vào bản sao.
 - **Thử trên xe:** chưa thử.
 
+## 0.2.5-11 • NV-03A.1 • SC-038 chẩn đoán bổ sung, chỉ đọc, giữ khoá (Claude, 17/12/2026)
+
+**Căn cứ:**
+- Cổng 1 tại Issue #9 (issuecomment-7790966519), áp dụng các điều kiện 7790617792, 7790681831 và 7790949602.
+- Nền: main `c6b47ca63adf2faa923f9b4ef6fdd420dc12e6fb`.
+- Kết luận A vẫn là MƠ HỒ 0/2 (không hồi tố).
+
+**Không đổi:**
+- khoá chia đôi, tham số NO;
+- `SCSplitWindow`, `SCAppSlot`, `SCConnLogic`, hook, workflow;
+- R2.1–R2.3, hành vi khi OFF;
+- các trần ngân sách.
+
+**`src/SCSupport.mm`:**
+- **Ảnh scene độc lập (lõi C `SC38Snap*`):**
+  - Chỉ giữ giá trị (bundle, PID, identifier client, trạng thái hiển thị), không giữ đối tượng scene.
+  - Ảnh trọn vẹn khi mọi phần tử đều đọc được client khác nil, bundle, PID và identifier hợp lệ, và số phần tử khớp với số tập hợp báo cáo.
+  - Khi không trọn vẹn, ghi trạng thái theo loại (getter thiếu/sai ABI, nil, kiểu chưa hỗ trợ, vượt 200, phần tử lỗi, hết ngân sách, ngoại lệ), kèm lý do đầu tiên, vị trí, lớp và số phần tử đã phân loại.
+- **App phía trước, hai nguồn (`SC38FrontDecide`):**
+  - Hai nguồn hợp lệ phải đồng thuận cả bundle và PID.
+  - Ngoại lệ một chiều đã duyệt: getter cũ trả nil thật, nguồn 2 cho đúng một app, và PID của app khớp. Log ghi "MOT NGUON + DOI CHUNG NGUOI THU".
+  - Nguồn 2 cho 0 app mà nguồn 1 có app thì là MAU THUAN.
+  - KHONG RO, NHIEU hoặc mâu thuẫn thì không nhận app phía trước.
+- **Chọn mẫu "khác":** chỉ chọn khi ảnh trước có scene cùng bundle và cùng PID.
+- **Mẫu âm:** loại ứng viên có client sống trong ảnh trước; chọn trước khi chốt, không chọn bù sau khi đã chốt.
+- **Cổng gọi `SC38ShouldCall`:** chỉ gọi ứng viên khi ảnh trước trọn vẹn, có app phía trước và có mẫu âm. Ảnh trước thiếu thì cả khối bị đánh dấu dở dang, không thể ĐỦ.
+- **Ghép scene `SC38SceneBind`:**
+  - Sau lời gọi, chụp ảnh sau **đọc mới**, ghép với ảnh trước và handle, rồi giải phóng ngay.
+  - MATCH chỉ khi mỗi ảnh có đúng 1 scene của bundle đó, identifier hai ảnh trùng nhau và trùng scene của handle, và PID khớp.
+  - Bỏ `SC38SceneCount` cũ (đếm sau lời gọi, không có ảnh trước).
+- **Metadata:** thêm tối đa 10 dòng getter hiển thị (FBScene, FBSSceneSettings, FBApplicationProcess), vẫn trong trần 100.
+
+**`tests/sc038_core_test.c`:**
+- 181/181 phép kiểm (giữ 119 ca cũ), đạt với cc, c++, clang, clang++; chạy cả ASan và UBSan.
+- Kiểm tra độ nhạy: bắt được 80/80 lỗi cài vào bản sao.
+- Các ca mới: ảnh trọn vẹn và thiếu, mốc 200/201, hết ngân sách giữa ảnh, tập rỗng, phân biệt nil thật với lỗi, hai app cùng hiển thị, cùng bundle khác PID, bị che, phần tử không phải app, mọi tổ hợp hai nguồn, đổi identifier hoặc PID giữa ảnh trước và sau, nhiều scene cùng bundle, mất scene, ảnh trước thiếu nhưng ảnh sau đủ, cổng gọi, ảnh đủ với 0 app khác, chọn mẫu theo ảnh.
+
+**`HUONG-DAN.md`:** thêm mục 0.2.5-11 (ghi trước app A/B, 2 lượt, điểm dừng). **`control`:** 0.2.5-11.
+
+**Thử trên xe:** chưa thử.
+
+### NV-03A.1 vòng 1 — sửa theo rà soát của Codex (Claude, 17/12/2026)
+
+**Căn cứ:** PR #10, review 6383333616 (R1–R6). Giữ đúng phạm vi cổng 1 và 5 file.
+
+- **R1 — nguồn 2 có căn cứ màn hình và vai trò:**
+  - Mỗi phần tử ảnh có thêm ba trạng thái (YES/NO/KHONG RO): lớp client (`FBApplicationProcess`), màn hình (`settings.displayIdentity.isMainDisplay`, chữ ký `B@:`), vai trò (`settings` thuộc `UIApplicationSceneSettings`).
+  - Mọi phần tử, không riêng app, phải có trạng thái hiển thị.
+  - Phần tử đang hiển thị mà còn KHONG RO ở bất kỳ trường nào thì nguồn 2 KHONG RO: không nhận, không gọi.
+  - Phần tử đã loại trừ rõ (không phải app, màn hình khác, sai vai trò) thì không cạnh tranh.
+  - Metadata thêm các getter `displayIdentity` và `isMainDisplay`, cùng các lớp liên quan (vẫn ≤ 10 dòng, trong trần 100).
+  - Ngữ nghĩa thật trên iOS 16.7.10 vẫn **chưa chứng minh**; HUONG-DAN ghi rõ.
+- **R2 — xác nhận lại sau lời gọi:** sau lời gọi mẫu phía trước, chụp ảnh sau **có trạng thái hiển thị** và đọc mới. `frontStill` chỉ đúng khi vẫn có đúng một app hợp lệ, trùng bundle và PID. Đổi app, bị che, có cạnh tranh hoặc thiếu ảnh thì mẫu phía trước là KHONG RO, khối không ĐỦ. LECH vẫn được ưu tiên.
+- **R3 — ảnh sau cho mọi mẫu:**
+  - Sau **mọi** lời gọi đều chụp ảnh sau đọc mới.
+  - Trường mới `negSeenLive`: ảnh sau có client sống của bundle mẫu âm là BẤT THƯỜNG, kể cả khi thấy ở ảnh sau của một mẫu dương trước đó; khi đó dừng và không gọi mẫu âm.
+  - Mẫu âm thiếu ảnh sau thì KHONG RO.
+  - Bằng chứng sống được giữ lại qua ngoại lệ và khi hết ngân sách.
+- **R4 — dừng khi mất đối chứng:**
+  - `SC38RunPlan` nhận thêm PID kỳ vọng cho từng mẫu dương (phía trước theo scene hiển thị đã xác nhận, mẫu khác theo PID lúc chọn); PID đổi, dù vẫn dương, cũng không gọi.
+  - Mẫu phía trước mất điều kiện, hoặc đo xong mà không đạt, thì **dừng mọi lần gọi tiếp theo** (`frontStop`) và khối MƠ HỒ.
+  - Mẫu "khác" mất điều kiện chỉ bỏ riêng mẫu đó.
+- **R5 — bộ nhớ:** ảnh sau được giải phóng trong `@finally`.
+- **R6 — HUONG-DAN:**
+  - Gửi log lượt 1 và chờ Claude xem trước lượt 2.
+  - Đối chiếu app đã ghi trước ở **cả hai** chế độ, sau khi kết quả máy đã cố định.
+  - Dừng sớm nếu có trở ngại chung chắc chắn lặp lại; giữ quy tắc >100 ms.
+  - Chỉ trình khi có hai khối ĐỦ; không tăng số lượt.
+- **Test:**
+  - 207/207 với cc, c++, clang, clang++; chạy cả ASan và UBSan (gcc, g++).
+  - Đã thêm hai đối chứng của Codex (ca 1 không còn ra ĐỦ; ca 2 cho `calls = 0`), cùng các ca: sai màn hình, sai vai trò, client chưa phân loại cạnh tranh, client không phải app, PID 10→11, ảnh sau mẫu âm (sạch / client sống ngoài handle / hết ngân sách sau bằng chứng sống), mẫu dương trước thấy âm sống.
+  - Cập nhật 3 ca cũ theo hành vi R4 đã duyệt: phía trước không đạt thì dừng.
+- **Kiểm tra độ nhạy:** bắt 94/94 lỗi cài vào bản sao.
+- **Thử trên xe:** chưa thử.
+
+### NV-03A.1 sửa tập trung R3a/R3b sau vòng 2 (Claude, 17/12/2026)
+
+**Căn cứ:** quyết định của anh Đạt ngày 17/12/2026 (Bơ ghi lên PR #10), theo review 6387886305 của Codex tại Head `442e97da852d`. Chỉ sửa R3a/R3b và hồi quy tương ứng. Không mở vòng 3, không mở rộng phạm vi, vẫn đúng 5 file đã duyệt.
+
+- **R3a — giữ bằng chứng sống khi ảnh sau đứt giữa chừng:**
+  - Hàm mới `SC38SnapPostLive`, **chỉ dùng cho ảnh sau**. Phần tử đã ghi đủ (client khác nil; bundle, PID, identifier hợp lệ) của bundle mẫu âm cho YES ngay. Kết quả này được giữ dù phần tử sau đó lỗi, hết ngân sách hay ném ngoại lệ.
+  - Kết luận vắng mặt (NO) vẫn đòi ảnh trọn vẹn.
+  - Ảnh trước vẫn dùng `SC38SnapLive`, giữ nguyên tiêu chí cũ (ảnh thiếu thì KHONG RO).
+  - Mẫu nào có bằng chứng này thì: BẤT THƯỜNG, ĐÃ DỪNG, không gọi thêm.
+- **R3b — tách hai cờ bằng chứng trên cùng mẫu:**
+  - `SC38SampleLechEvidence`: điều kiện giống hệt nhánh LECH của `SC38Classify` (mẫu dương, đã gọi, PID ổn định, identity khác nil và đúng lớp, có trường MISMATCH).
+  - `SC38SampleNegLiveEvidence`: đã gọi và ảnh sau thấy mẫu âm sống.
+  - `SC38BlockVerdict` bật hai cờ độc lập, nên mẫu vừa LECH vừa thấy âm sống cho kết quả **SAI kèm BẤT THƯỜNG và ĐÃ DỪNG**. Không suy ra LECH từ mẫu PID không ổn định hoặc identity sai lớp.
+  - Log từng mẫu ghi thêm "(dong thoi LECH xac thuc)" khi kết quả phân loại là BẤT THƯỜNG nhưng có LECH.
+- **Ghi nhận điều chỉnh kỳ vọng test ở vòng 1 (AGENTS.md 4.1).** Đây là điều chỉnh kỳ vọng do hành vi R4/R1 đã duyệt, không phải đổi tiêu chí an toàn; tiêu chí an toàn giữ nguyên.
+
+  | Ca | Kỳ vọng cũ (`be7145e`) | Kỳ vọng mới (`442e97d`) | Lý do |
+  |---|---|---|---|
+  | R2.1 "phía trước mất tiến trình lúc đọc cuối" | không gọi mẫu đó, vẫn gọi mẫu âm (`calls = 1`) | không gọi, **dừng cả khối** (`calls = 0`, mẫu âm `notRun`) | R4: phía trước mất điều kiện thì dừng |
+  | R2.1 "phía trước PID 0 lúc đọc cuối" | `calls = 1` | `calls = 0`, mẫu âm `notRun` | R4 |
+  | R2 "SAI vẫn giữ cờ dừng" | LECH ở mẫu phía trước, thứ tự [trước, âm, khác], `calls = 2` | LECH chuyển sang mẫu khác, thứ tự [trước, khác, âm], `calls = 3`; vẫn SAI + DỪNG + BẤT THƯỜNG | R4: phía trước không đạt thì dừng ngay, nên muốn kiểm SAI kèm BẤT THƯỜNG phải đặt LECH ở mẫu khác |
+  | A1 "phần tử không phải app" (2 ca) | trạng thái hiển thị KHONG RO | NO/NO | R1: mọi phần tử phải có trạng thái hiển thị, nếu không nguồn 2 KHONG RO |
+
+- **Test:**
+  - 228/228 với cc, c++, clang và clang++; ASan và UBSan với gcc và g++.
+  - Thêm đối chứng 5 ca của Codex, chạy qua hàm của ảnh sau: cả 5 ca cho mẫu âm không được gọi, BẤT THƯỜNG, ĐÃ DỪNG; ca 3 có thêm LECH và SAI.
+  - Thêm ca cho `SC38SnapPostLive` (ảnh thiếu có/không có bằng chứng, ảnh đủ vắng mặt, phần tử chưa xác thực), ca ảnh trước giữ tiêu chí cũ, và ca LECH không suy ra từ mẫu không ổn định, identity sai lớp, mẫu chưa gọi, mẫu âm.
+- **Kiểm tra độ nhạy:** 103/104. Đột biến còn lọt là bỏ dòng cờ BẤT THƯỜNG độc lập; đột biến này **tương đương**, vì `SC38Classify` đã trả BẤT THƯỜNG trước tiên với cùng điều kiện. Dòng đó vẫn được giữ để hai cờ tường minh.
+- **Thử trên xe:** chưa thử. **CI:** xem PR.
+
 ### CI: tách build Probe, chỉ chạy khi `probe/` thay đổi (Claude, 17/12/2026)
 - **Căn cứ:** anh Đạt yêu cầu ngày 17/12/2026 lúc 20:49 ("Em làm đi"), sau khi CI bị chặn vì hết phút macOS miễn phí của repo riêng tư (máy macOS tính gấp 10 lần).
 - **Sửa gì:**
