@@ -989,6 +989,186 @@ static void test_v2_r3ab(void)
     CHECK(!SC38SampleLechEvidence(&m), "V2-R3b mau am khong co LECH");
 }
 
+// ======================= NV-03A.2 =======================
+// Mo phong vong lap SC38TakeSnap (ObjC) tren cac ham C: 'L' = LIVE (bundle, pid, ident), 'N' = NIL,
+// 'U' = UNVERIFIED (client khac nil thieu truong), 'R' = UNREAD. Truoc loi dau -> SC38SnapPutEx; sau -> vung bo sung.
+typedef struct { char kind; const char *b; long long pid; const char *id; } A2El;
+static SC38Snap *a2_snap(const A2El *e, int n)
+{
+    SC38Snap *s = snap_new(n);
+    for (int i = 0; i < n; i++)
+    {
+        int before = s->status == SC38_SNAP_OK;
+        if (e[i].kind == 'R') { SC38SnapNoteState(s, SC38_ES_UNREAD); SC38SnapFail(s, SC38_SNAP_ELEM, SC38_EL_UNREAD, i); continue; }
+        if (e[i].kind == 'N') { SC38SnapNoteState(s, SC38_ES_NIL); SC38SnapFail(s, SC38_SNAP_ELEM, SC38_EL_NILCLIENT, i); continue; }
+        if (e[i].kind == 'U') { SC38SnapNoteState(s, SC38_ES_UNVERIFIED); SC38SnapFail(s, SC38_SNAP_ELEM, SC38_EL_BADPID, i); continue; }
+        SC38SnapNoteState(s, SC38_ES_LIVE);
+        if (!before) { SC38SnapExtraLive(s, e[i].b, e[i].pid, e[i].id); continue; }
+        SC38SnapPutEx(s, i, e[i].b, e[i].pid, e[i].id, SC38_TRI_YES, SC38_TRI_YES, SC38_TRI_YES, SC38_TRI_NO, SC38_TRI_NO);
+    }
+    SC38SnapEnd(s);
+    return s;
+}
+
+static void test_a2_snapshot_order(void)
+{
+    // P1-3 / muc 9.1: dao thu tu loi/LIVE, ke ca loi o phan tu cuoi
+    A2El o1[2] = {{'N', 0, 0, 0}, {'L', "com.n", 42, "n"}};
+    A2El o2[2] = {{'L', "com.n", 42, "n"}, {'N', 0, 0, 0}};
+    A2El o3[3] = {{'L', "com.b", 101, "b"}, {'L', "com.n", 42, "n"}, {'U', 0, 0, 0}};
+    A2El o4[3] = {{'R', 0, 0, 0}, {'U', 0, 0, 0}, {'L', "com.n", 42, "n"}};
+    SC38Snap *a = a2_snap(o1, 2), *b = a2_snap(o2, 2), *c = a2_snap(o3, 3), *d = a2_snap(o4, 3);
+    CHECK(!SC38SnapComplete(a) && !SC38SnapComplete(b) && !SC38SnapComplete(c) && !SC38SnapComplete(d), "A2-9.1 moi ca co loi -> khong chung nhan anh du");
+    CHECK(SC38SnapPostLive(a, "com.n") == SC38_TRI_YES && SC38SnapPostLive(b, "com.n") == SC38_TRI_YES &&
+          SC38SnapPostLive(c, "com.n") == SC38_TRI_YES && SC38SnapPostLive(d, "com.n") == SC38_TRI_YES, "A2-9.1 LIVE am giu YES o anh sau du truoc hay sau loi");
+    CHECK(SC38SnapLive(a, "com.n") == SC38_TRI_UNKNOWN && SC38SnapLive(b, "com.n") == SC38_TRI_UNKNOWN, "A2-9.1 anh truoc giu A.1: thieu -> KHONG RO ca khi da thay LIVE");
+    CHECK(SC38SnapHasApp(b, "com.n", 42) == SC38_TRI_UNKNOWN, "A2-9.1 SnapHasApp khong doi (anh thieu -> KHONG RO)");
+    CHECK(a->firstBadIndex == 0 && a->firstBad == SC38_EL_NILCLIENT && b->firstBadIndex == 1 && c->firstBadIndex == 2 && d->firstBad == SC38_EL_UNREAD, "A2-9.1 giu loi dau");
+    CHECK(a->n == 0 && a->nx == 1 && b->n == 1 && b->nx == 0 && c->n == 2 && d->nx == 1, "A2-9.1 el[] chi truoc loi dau, LIVE sau loi -> vung bo sung");
+    CHECK(d->visited == 3 && d->nUnread == 1 && d->nUnverified == 1 && d->nLive == 1 && d->nNil == 0, "A2-3.1 thong ke 4 trang thai tach biet (UNVERIFIED khong roi sang NIL)");
+    CHECK(SC38SnapPostLive(a, "com.x") == SC38_TRI_UNKNOWN, "A2-9.1 vung bo sung khong bao gio cho NO");
+    CHECK(SC38SnapCount(a, "com.n", NULL) == 0, "A2-9.1 vung bo sung khong vao dem/ghep scene");
+    int fi = -1;
+    CHECK(SC38SnapForeground(b, &fi) == SC38_FG2_UNKNOWN && !SC38ShouldCall(b, 1, 1) && !SC38ShouldCall(a, 1, 1), "A2 anh truoc co NIL -> nguon 2 KHONG RO, 0 lan goi du co front + am");
+    free(a); free(b); free(c); free(d);
+
+    // ExtraLive: chi khi anh da that bai, dau vao hop le, gioi han
+    SC38Snap *s = snap_new(2);
+    CHECK(SC38SnapExtraLive(s, "com.a", 5, "a") == 0, "A2 ExtraLive khi anh con OK -> khong ghi");
+    SC38SnapFail(s, SC38_SNAP_ELEM, SC38_EL_NILCLIENT, 0);
+    CHECK(SC38SnapExtraLive(s, "", 5, "a") == 0 && SC38SnapExtraLive(s, "com.a", 0, "a") == 0 && SC38SnapExtraLive(s, "com.a", 5, "") == 0, "A2 ExtraLive tu choi dau vao khong hop le");
+    CHECK(SC38SnapExtraLive(s, "com.a", 5, "a") == 1 && s->nx == 1, "A2 ExtraLive ghi khi hop le");
+    s->nx = SC38_SNAP_MAX;
+    CHECK(SC38SnapExtraLive(s, "com.b", 6, "b") == 0, "A2 ExtraLive giu tran");
+    free(s);
+
+    // 200 / 201 phan tu
+    s = snap_new(201);
+    CHECK(s->status == SC38_SNAP_TOOMANY && !SC38SnapFullyVisited(s), "A2 201 phan tu -> vuot tran, khong 'duyet het'");
+    free(s);
+    s = snap_new(200);
+    for (int i = 0; i < 200; i++) { char bb[32]; snprintf(bb, sizeof bb, "com.x%d", i); SC38SnapNoteState(s, SC38_ES_LIVE); SC38SnapPutEx(s, i, bb, 100 + i, bb, SC38_TRI_YES, SC38_TRI_YES, SC38_TRI_YES, SC38_TRI_NO, SC38_TRI_NO); }
+    SC38SnapEnd(s);
+    CHECK(SC38SnapComplete(s) && SC38SnapFullyVisited(s), "A2 200 phan tu LIVE -> tron ven, duyet het");
+    s->scanAborted = 1;
+    CHECK(!SC38SnapFullyVisited(s), "A2 dung giua chung -> khong 'duyet het'");
+    free(s);
+    s = snap_new(3);
+    SC38SnapNoteState(s, SC38_ES_LIVE); SC38SnapNoteState(s, SC38_ES_NIL);
+    CHECK(!SC38SnapFullyVisited(s), "A2 xet 2/3 (tap doi trong luc duyet) -> khong 'duyet het'");
+    free(s);
+    s = snap_new(201);
+    s->visited = 201;
+    CHECK(!SC38SnapFullyVisited(s), "A2 vuot tran du da xet -> khong 'duyet het'");
+    free(s);
+    s = snap_new(3);
+    SC38SnapNoteState(s, SC38_ES_NIL); SC38SnapFail(s, SC38_SNAP_ELEM, SC38_EL_NILCLIENT, 0);
+    SC38SnapFail(s, SC38_SNAP_BUDGET, SC38_EL_NONE, 1); s->scanAborted = 1;
+    CHECK(!SC38SnapFullyVisited(s) && s->status == SC38_SNAP_ELEM, "A2 het ngan sach sau loi dau: giu loi dau, khong 'duyet het', khong suy vang mat");
+    CHECK(SC38SnapPostLive(s, "com.n") == SC38_TRI_UNKNOWN, "A2 het ngan sach -> anh sau KHONG RO (khong NO)");
+    free(s);
+}
+
+static void test_a2_attr(void)
+{
+    SC38Attr *a = (SC38Attr *)calloc(1, sizeof(SC38Attr));
+    A2El full[3] = {{'L', "com.a", 10, "a1"}, {'N', 0, 0, 0}, {'L', "com.b", 11, "b1"}};
+    SC38Snap *pre = a2_snap(full, 3);
+    CHECK(SC38SnapFullyVisited(pre) && !SC38SnapComplete(pre), "A2-9.3 duyet het khac anh tron ven A.1");
+    CHECK(SC38AttrDecide(a, pre) == SC38_AV_THIEU && SC38AttrDecide(NULL, pre) == SC38_AV_THIEU, "A2-9.3 chua co gi -> THIEU");
+    {
+        SC38Attr *z = (SC38Attr *)calloc(1, sizeof(SC38Attr));
+        SC38AttrNoteChain(z, 3, SC38_AS_OK); SC38AttrNoteNil(z, "com.a"); SC38AttrNoteLive(z, NULL, "com.b");
+        CHECK(SC38AttrChainConfirmed(z) && SC38AttrDecide(z, pre) == SC38_AV_THIEU, "A2-9.3 quy duoc NIL nhung khong co LIVE khop -> THIEU");
+        free(z);
+    }
+    SC38AttrNoteChain(a, 3, SC38_AS_OK); SC38AttrNoteLive(a, "com.a", "com.a");
+    CHECK(SC38AttrChainConfirmed(a) && SC38AttrDecide(a, pre) == SC38_AV_THIEU, "A2-9.3 chuoi + LIVE khop nhung chua quy duoc NIL -> THIEU");
+    SC38AttrNoteChain(a, 3, SC38_AS_OK); SC38AttrNoteNil(a, "com.a");
+    CHECK(SC38AttrDecide(a, pre) == SC38_AV_DU, "A2-9.3 du: duyet het + chuoi + 1 LIVE khop + 1 NIL quy duoc");
+    pre->scanAborted = 1;
+    CHECK(SC38AttrDecide(a, pre) == SC38_AV_THIEU, "A2-9.3 khong duyet het -> THIEU");
+    pre->scanAborted = 0;
+    SC38AttrNoteLive(a, "com.x", "com.b");
+    CHECK(a->liveMismatch == 1 && SC38AttrDecide(a, pre) == SC38_AV_DUNG, "A2-9.3 mot LIVE lech hop le -> DUNG, uu tien hon DU");
+    free(a);
+
+    a = (SC38Attr *)calloc(1, sizeof(SC38Attr));
+    SC38AttrNoteChain(a, 1, SC38_AS_ABSENT);
+    CHECK(SC38AttrAbsentConfirmed(a) && SC38AttrDecide(a, pre) == SC38_AV_DUNG && a->step[0][SC38_AS_OK] == 1 && a->step[1][SC38_AS_ABSENT] == 1, "A2-9.3 xac nhan thieu getter tren dung lop -> DUNG");
+    free(a);
+    const SC38AttrStep notAbsent[6] = {SC38_AS_BADSIG, SC38_AS_BADRECV, SC38_AS_NILRES, SC38_AS_BADRES, SC38_AS_EXC, SC38_AS_BUDGET};
+    for (int k = 0; k < 6; k++)
+    {
+        a = (SC38Attr *)calloc(1, sizeof(SC38Attr));
+        SC38AttrNoteChain(a, k % 3, notAbsent[k]);
+        CHECK(!SC38AttrAbsentConfirmed(a) && SC38AttrDecide(a, pre) == SC38_AV_THIEU && !SC38AttrChainConfirmed(a), "A2-P1-1 sai chu ky/receiver/nil giua chuoi/sai ket qua/ngoai le/ngan sach khong chung minh vang mat");
+        free(a);
+    }
+    a = (SC38Attr *)calloc(1, sizeof(SC38Attr));
+    SC38AttrNoteLive(a, NULL, "com.a"); SC38AttrNoteLive(a, "", "com.a"); SC38AttrNoteNil(a, NULL); SC38AttrNoteNil(a, "");
+    CHECK(a->liveUnread == 2 && a->liveMatch == 0 && a->liveMismatch == 0 && a->nilUnattr == 2 && a->nilAttr == 0 && a->nNilBid == 0, "A2-3.3 khong quy duoc -> dem rieng, khong khop/lech");
+    a->nNilBid = SC38_SNAP_MAX;
+    SC38AttrNoteNil(a, "com.z");
+    CHECK(a->nilAttr == 1 && a->nNilBid == SC38_SNAP_MAX, "A2 giu tran danh sach NIL da quy");
+    free(a);
+    free(pre);
+
+    // Muc 9.4: nhom, thu tu va "khong ap dung"
+    const char oth[2][SC38_BID_MAX] = {"com.o", "com.p"};
+    CHECK(SC38AttrGroupOf("com.f", "com.f", "com.f", "com.n", oth, 2) == SC38_AG_FRONT, "A2-9.4 trung front");
+    CHECK(SC38AttrGroupOf("com.s", NULL, "com.s", "com.n", oth, 2) == SC38_AG_SRC1, "A2-9.4 trung nguon 1 khi front chua nhan");
+    CHECK(SC38AttrGroupOf("com.s", "com.f", "com.s", "com.n", oth, 2) == SC38_AG_REST, "A2-9.4 da nhan front -> khong dung nguon 1");
+    CHECK(SC38AttrGroupOf("com.n", NULL, NULL, "com.n", oth, 2) == SC38_AG_NEG && SC38AttrGroupOf("com.p", NULL, NULL, NULL, oth, 2) == SC38_AG_OTHER, "A2-9.4 trung mau am / mau khac");
+    CHECK(SC38AttrGroupOf("com.apple.Music", NULL, NULL, NULL, oth, 0) == SC38_AG_APPLE && SC38AttrGroupOf("com.apple.Music", "com.apple.Music", NULL, NULL, oth, 0) == SC38_AG_FRONT, "A2-9.4 Apple khong dem chong (front truoc)");
+    CHECK(SC38AttrGroupOf("vn.x", NULL, NULL, NULL, oth, 0) == SC38_AG_REST, "A2-9.4 khac");
+    CHECK(!SC38AttrGroupApplicable(SC38_AG_FRONT, NULL, "com.s", NULL, 0) && SC38AttrGroupApplicable(SC38_AG_SRC1, NULL, "com.s", NULL, 0) &&
+          !SC38AttrGroupApplicable(SC38_AG_SRC1, "com.f", "com.s", NULL, 0) && !SC38AttrGroupApplicable(SC38_AG_NEG, NULL, NULL, NULL, 0) &&
+          !SC38AttrGroupApplicable(SC38_AG_OTHER, NULL, NULL, NULL, 0) && SC38AttrGroupApplicable(SC38_AG_APPLE, NULL, NULL, NULL, 0) &&
+          SC38AttrGroupApplicable(SC38_AG_REST, NULL, NULL, NULL, 0), "A2-9.4 thieu moc -> khong ap dung");
+}
+
+// Muc 9.2: luong that - anh truoc tron, goi mau duong, anh sau co loi/NIL + LIVE mau am theo HAI thu tu
+static void test_a2_flow(void)
+{
+    SC38Role roles[3] = { SC38_ROLE_FRONT, SC38_ROLE_OTHER, SC38_ROLE_NEG };
+    for (int order = 0; order < 2; order++)
+        for (int lech = 0; lech < 2; lech++)
+        {
+            A2El e0[2] = {{'N', 0, 0, 0}, {'L', "com.n", 42, "n"}};
+            A2El e1[2] = {{'L', "com.n", 42, "n"}, {'N', 0, 0, 0}};
+            SC38Snap *post = a2_snap(order ? e1 : e0, 2);
+            FakeRun f;
+            memset(&f, 0, sizeof(f));
+            fake_defaults(&f, roles, 3);
+            f.res[0] = pos(roles[0]); f.res[1] = pos(roles[1]); f.res[2] = neg(0);
+            f.res[1].negSeenLive = SC38SnapPostLive(post, "com.n");
+            if (lech) f.res[1].f[0] = SC38_CMP_MISMATCH;
+            SC38Sample out[3];
+            SC38RunInfo info;
+            unsigned fl = 0;
+            SC38RunPlan(roles, f.prePid, 3, fake_pre, fake_meas, &f, out, &info);
+            SC38Verdict v = SC38BlockVerdict(out, 3, 0, 0, &fl);
+            char m[96];
+            snprintf(m, sizeof m, "A2-9.2 thu tu %d lech %d: dung truoc mau am, BAT THUONG + DA DUNG", order, lech);
+            CHECK(!out[2].called && f.calls == 2 && (fl & SC38F_ANOMALY) && (fl & SC38F_STOPPED), m);
+            snprintf(m, sizeof m, "A2-9.2 thu tu %d lech %d: SAI chi khi LECH hop le", order, lech);
+            CHECK(lech ? (v == SC38_V_SAI && (fl & SC38F_LECH)) : (v == SC38_V_BATTHUONG && !(fl & SC38F_LECH)), m);
+            free(post);
+        }
+    // NIL->LIVE (mo hinh hai anh doc lap): anh truoc neg NIL -> khong goi; anh sau neg LIVE -> YES
+    A2El p0[2] = {{'L', "com.f", 7, "f"}, {'N', 0, 0, 0}};
+    A2El q0[2] = {{'L', "com.f", 7, "f"}, {'L', "com.n", 42, "n"}};
+    SC38Snap *p = a2_snap(p0, 2), *q = a2_snap(q0, 2);
+    CHECK(!SC38ShouldCall(p, 1, 1) && SC38SnapLive(p, "com.n") == SC38_TRI_UNKNOWN && SC38SnapPostLive(q, "com.n") == SC38_TRI_YES, "A2-9.2 NIL->LIVE: anh truoc NIL -> 0 goi; anh sau LIVE -> YES");
+    free(q);
+    // LIVE->NIL: anh sau chi co NIL -> khong chung minh am song
+    A2El r0[2] = {{'L', "com.f", 7, "f"}, {'N', 0, 0, 0}};
+    q = a2_snap(r0, 2);
+    CHECK(SC38SnapPostLive(q, "com.n") == SC38_TRI_UNKNOWN, "A2-9.2 LIVE->NIL: chi NIL o anh sau -> KHONG RO, khong YES");
+    free(p); free(q);
+}
+
 int main(void)
 {
     test_pid_and_strings();
@@ -1010,6 +1190,9 @@ int main(void)
     test_v1_r3_neg_post();
     test_v1_r4_front_gate();
     test_v2_r3ab();
+    test_a2_snapshot_order();
+    test_a2_attr();
+    test_a2_flow();
     printf("sc038_core_test: %d/%d dat\n", gTotal - gFail, gTotal);
     return gFail ? 1 : 0;
 }

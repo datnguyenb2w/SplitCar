@@ -916,3 +916,53 @@ Quy chế 2.0 được chủ dự án phê duyệt và có hiệu lực từ 14/
   - Head `7ceac0f`: "Build SplitCar" 50068130574 và "Build Probe" 50068130731 đều thành công, sau khi repo chuyển sang công khai và chạy lại.
   - Commit sửa R1 có chạm `build-probe.yml`, nên cả hai workflow tự chạy tại Head mới.
   - **Thử trên xe:** không áp dụng.
+
+### 0.2.5-12: NV-03A.2, quan sát scene `clientProcess` = nil (Claude, 19/12/2026)
+
+**Căn cứ:**
+- Cổng 1 do anh Đạt duyệt lúc khoảng 12:00 ngày 19/12/2026 (Issue #14, issuecomment-7861179837), theo hồ sơ bản 2.1.
+- Codex phản biện hai vòng: 7860340682 và 7860730296.
+- Quy chế 2.1: Claude là Developer, Codex là Reviewer.
+
+**Sửa gì** (chỉ trong đường đo khô, chạy khi `diagDryRun` bật):
+- **Duyệt tiếp sau lỗi phần tử** (P1-3, mục 9.1):
+  - `SC38TakeSnap` đi tiếp các phần tử còn lại trong ngân sách thay vì dừng ở lỗi đầu.
+  - `el[]` vẫn chỉ gồm phần tử trước lỗi đầu. Vì vậy `SC38SnapLive`, `SC38SnapHasApp`, `SC38SnapComplete`, cách chọn mẫu và 228 kỳ vọng của A.1 **không đổi**.
+  - LIVE đọc được sau lỗi đầu ghi vào vùng `xb[]`. Vùng này chỉ dùng cho thống kê và cho `SC38SnapPostLive` (chốt dừng ở ảnh sau, R3a). Nó không bao giờ cho NO.
+  - Hết ngân sách hoặc gặp ngoại lệ thì dừng đọc (`scanAborted`), không suy ra vắng mặt.
+- **Bốn trạng thái phần tử** (mục 3.1): UNREAD, NIL, UNVERIFIED, LIVE. Client khác nil nhưng thiếu trường được xếp UNVERIFIED, không rơi sang NIL. NIL không có PID và không là bằng chứng sống.
+- **Chuỗi quy app chỉ để quan sát** (mục 3.2): `FBScene.definition` → `FBSSceneDefinition.clientIdentity` → `FBSSceneClientIdentity.bundleIdentifier`.
+  - Mỗi bước kiểm lớp của receiver thật, `class_getInstanceMethod` (có kế thừa), chữ ký `@@:` và lớp của kết quả.
+  - Phân biệt: THIẾU (đúng lớp, không có method, không forward); sai chữ ký; sai receiver; nil; sai kết quả; ngoại lệ; ngân sách.
+  - Chỉ chạy khi còn hơn nửa ngân sách đọc, để ưu tiên an toàn.
+  - Chạy trên mọi NIL (thống kê nhóm) và mọi LIVE (kiểm chéo với `clientProcess`).
+  - Kết quả **không** dùng cho bất kỳ quyết định nào.
+- **Kết luận quan sát** (mục 9.3): DỪNG HƯỚNG nếu có LIVE lệch hoặc xác nhận thiếu getter; ĐỦ CĂN CỨ TRÌNH A.3 nếu duyệt hết tập, có đủ chuỗi, ít nhất 1 LIVE khớp và ít nhất 1 NIL quy được; còn lại là THIẾU DỮ LIỆU.
+- **Nhóm NIL** (mục 9.4): trùng front → trùng nguồn 1 → trùng mẫu âm → trùng mẫu khác → `com.apple.*` → khác. Mỗi NIL vào đúng một nhóm; thiếu mốc thì ghi "không áp dụng". Không ghi bundle.
+- **Log:** thêm 7 dòng `A.2` trong khối đo khô, cùng bundle nguồn 1 đã xác thực (chỉ để đối chiếu sau). Toàn khối lọc qua SC-036 trước cả hai kênh. Metadata đích danh nằm trong khối đo khô, nên OFF thì không đọc, không ghi thêm gì. `SCDumpSceneSelectors` của nền không đổi.
+
+**Không đổi:**
+- createPrimaryIfRequired NO;
+- khoá chia đôi, `gOverlayUnsafe`, `gUnresolvedEssential`, fail-closed, crash guard, safeMode, theo dõi cuộc gọi;
+- `SCConnLogic`, hook, Makefile, filter, workflow;
+- trần 3.000 lượt đọc, 400 app, 200 scene, 4 lần gọi, 1 lần đo mỗi cửa sổ;
+- tiêu chí ĐỦ/SAI/BẤT THƯỜNG.
+
+**Test:**
+- 282/282 với cc, c++, clang và clang++; ASan và UBSan với gcc và g++.
+- Thêm 54 ca:
+  - đảo thứ tự lỗi/LIVE, kể cả lỗi ở phần tử cuối;
+  - 4 trạng thái;
+  - vùng bổ sung;
+  - 200/201 phần tử;
+  - duyệt hết và dừng giữa chừng;
+  - các kết quả của chuỗi quy app;
+  - kết luận quan sát;
+  - nhóm và "không áp dụng";
+  - luồng thật mục 9.2 (ảnh sau có NIL kèm LIVE âm, theo 2 thứ tự, có và không có LỆCH);
+  - NIL→LIVE và LIVE→NIL.
+- Vòng lặp ObjC được mô phỏng bằng các hàm C trong test. Lớp và ABI thật chỉ có bằng chứng khi thử trên máy.
+
+**Kiểm tra độ nhạy:** 130/131. Đột biến còn lọt là đột biến tương đương đã biết từ A.1 (cờ BẤT THƯỜNG độc lập).
+
+**Thử trên xe:** chưa thử, cần cổng 2.

@@ -246,3 +246,24 @@ Bản này **không mở khoá chia đôi**, không đổi đường host, khôn
 - Chung trần 3.000 lượt đọc cho cả ảnh trước và các ảnh sau; vượt thì MƠ HỒ.
 - Tối đa 200 phần tử mỗi ảnh, 4 lần gọi ứng viên, 8 lý do, 100 dòng metadata (có tối đa 10 dòng về hiển thị).
 - Nguồn 2 của app phía trước và ý nghĩa của các getter hiển thị **chưa được chứng minh trên thiết bị**.
+
+## 0.2.5-12 • NV-03A.2 • Quan sát scene không gắn tiến trình (chỉ ghi log, vẫn khoá)
+Bản này **chỉ quan sát**: khoá chia đôi giữ nguyên, bong bóng vẫn đỏ. Nó tìm hiểu các scene không gắn tiến trình, loại đã làm NV-03A.1 ra MƠ HỒ. Kết quả chỉ dùng để quyết định làm A.3 hay dừng SC-038. Danh sách scene còn scene không gắn tiến trình thì tweak **không gọi** ứng viên.
+
+**Thử 1 lượt, khi xe đỗ** (chỉ sau khi cổng 2 được duyệt):
+1. **Trước khi ra xe:** nhắn Claude tên app sẽ mở. App này phải có giao diện thường, không mở trên màn hình xe. Vuốt tắt app đó trong trình chuyển app.
+2. Kiểm `diagDryRun` không bị đặt NO (không có khoá này cũng được, mặc định là bật).
+3. Cắm cáp, chờ bong bóng hiện, kiểm CarPlay gốc vẫn dùng bình thường (T1).
+4. Mở app đã báo trên iPhone, để app đang hiện, **chạm bong bóng 1 lần**.
+5. Rút cáp, gửi Claude file log mới nhất trong `/var/mobile/Library/Logs/SplitCar/`. **Không làm lượt 2.** Lượt 2 chỉ khi Claude đã đọc log, thấy lượt 1 hỏng do môi trường, và anh Đạt duyệt riêng.
+
+**Dừng ngay** nếu thấy một trong các dấu hiệu sau: khoá chia đôi hoạt động sai; "LOP PHU KHONG AN TOAN"; CarPlay bị che, đơ hoặc mất tương tác; respring hoặc crash; không khôi phục được.
+
+Trong log, khối `SC-038 DO KHO (NV-03A.2)` có các dòng `A.2 ...`:
+- số phần tử đã xét, theo trạng thái;
+- 3 bước quy app;
+- kiểm chéo trên scene có tiến trình;
+- nhóm của scene không gắn tiến trình (không ghi tên app);
+- dòng `A.2 KET LUAN QUAN SAT`.
+
+Claude đọc và trình kết quả.
