@@ -1053,7 +1053,8 @@ static void test_a2_snapshot_order(void)
     free(s);
     s = snap_new(1);
     SC38SnapElemThrew(s, 0, 0);
-    CHECK(s->nUnread == 1 && s->visited == 1 && s->firstBad == SC38_EL_UNREAD && !s->scanAborted, "A2-R1 nem truoc khi biet trang thai: UNREAD, khong dung duyet");
+    CHECK(s->nUnread == 1 && s->visited == 1 && s->firstBad == SC38_EL_THREW && !s->scanAborted, "A2-R1 nem truoc khi biet trang thai: UNREAD, ma trung tinh, khong dung duyet");
+    CHECK(strcmp(SC38ElemName(SC38_EL_THREW), "ngoai le / khong doc duoc") == 0, "A2 ngoai le ghi trung tinh, khong ghi thieu API");
     free(s);
     s = snap_new(3);
     SC38SnapElem(s, 0, SC38_ES_NIL, SC38_EL_NILCLIENT, NULL, 0, NULL);
@@ -1103,7 +1104,7 @@ static void test_a2_r1(void)
         int expLive = k == 0 ? 2 : k == 1 ? 1 : 2;
         CHECK(SC38SnapPostLive(p[k], "com.n") == SC38_TRI_YES && !SC38SnapComplete(p[k]) && p[k]->nLive == expLive && !p[k]->scanAborted, m);
     }
-    CHECK(p[0]->n == 0 && p[0]->firstBad == SC38_EL_UNREAD && p[0]->firstBadIndex == 0, "A2-R1 nem o phan tu dau: el[] rong, loi dau dung vi tri");
+    CHECK(p[0]->n == 0 && p[0]->firstBad == SC38_EL_THREW && p[0]->firstBadIndex == 0, "A2-R1 nem o phan tu dau: el[] rong, loi dau dung vi tri");
     CHECK(p[2]->nUnread == 1 && p[2]->firstBadIndex == 0, "A2-R1 nem truoc trang thai: UNREAD o vi tri 0");
     for (int k = 0; k < 4; k++) free(p[k]);
 
@@ -1111,7 +1112,7 @@ static void test_a2_r1(void)
     SC38Role roles[3] = { SC38_ROLE_FRONT, SC38_ROLE_OTHER, SC38_ROLE_NEG };
     for (int which = 0; which < 2; which++)
         for (int ord = 0; ord < 2; ord++)
-            for (int lech = 0; lech < 2; lech++)
+            for (int lech = 0; lech < 3; lech++)
             {
                 A2El y0[2] = {{'T', 0, 0, 0}, {'L', "com.n", 42, "n"}};
                 A2El y1[2] = {{'X', "com.n", 42, "n"}, {'T', 0, 0, 0}};
@@ -1122,7 +1123,8 @@ static void test_a2_r1(void)
                 f.res[0] = pos(roles[0]); f.res[1] = pos(roles[1]); f.res[2] = neg(0);
                 int si = which; // 0: anh sau cua mau FRONT, 1: cua mau OTHER
                 f.res[si].negSeenLive = SC38SnapPostLive(post, "com.n");
-                if (lech) f.res[1].f[1] = SC38_CMP_MISMATCH;
+                if (lech == 1) f.res[1].f[1] = SC38_CMP_MISMATCH;  // LECH tren OTHER (mau chua goi bi bo qua khi FRONT dung)
+                if (lech == 2) f.res[si].f[1] = SC38_CMP_MISMATCH; // LECH tren chinh mau co anh sau (FRONT hoac OTHER)
                 SC38Sample out[3];
                 SC38RunInfo info;
                 unsigned fl = 0;
@@ -1132,7 +1134,7 @@ static void test_a2_r1(void)
                 snprintf(m, sizeof m, "A2-R1 luong: anh sau %s thu tu %d lech %d -> dung, BAT THUONG", which ? "OTHER" : "FRONT", ord, lech);
                 CHECK(!out[2].called && f.calls == si + 1 && (fl & SC38F_ANOMALY) && (fl & SC38F_STOPPED), m);
                 snprintf(m, sizeof m, "A2-R1 luong: anh sau %s thu tu %d lech %d -> SAI chi khi LECH hop le da goi", which ? "OTHER" : "FRONT", ord, lech);
-                CHECK((lech && which) ? (v == SC38_V_SAI && (fl & SC38F_LECH)) : (v == SC38_V_BATTHUONG && !(fl & SC38F_LECH)), m);
+                CHECK((lech == 2 || (lech == 1 && which)) ? (v == SC38_V_SAI && (fl & SC38F_LECH)) : (v == SC38_V_BATTHUONG && !(fl & SC38F_LECH)), m);
                 free(post);
             }
 }
@@ -1152,37 +1154,75 @@ static void test_a2_gate(void)
     free(a);
 }
 
-// Vong 2 R2: chi dung ngan sach chung minh duoc la du
+// Vong 2 R2 + sua tap trung: chi quan sat khi anh truoc da chac chan thieu
+// Mo hinh chi phi theo luot tang ops cua ma (phan vi du doi chung cua Codex): pre T phan tu; neu anh truoc tron ven
+// thi co 3 lan goi duong + 1 am, moi anh sau co kich thuoc DOC LAP (vd 200/200/165). Tra so luot doc toi LIVE am cuoi.
+static long a2_model(int preT, int preFailAt, const int *postT, int nPost, long *obsOut)
+{
+    long ops = 5, obs = 0; // 4 chot dau + allScenes
+    int failed = 0;
+    for (int i = 0; i < preT; i++)
+    {
+        ops += i ? 7 : 9;
+        if (i == preFailAt) failed = 1;
+        if (SC38ObsAllowed(ops + obs, 3000, preT - 1 - i, failed)) obs += SC38_OBS_CHAIN_COST;
+    }
+    ops += 6 + 4 + 8; // front, danh sach chay, chon mau
+    if (!failed)
+        for (int k = 0; k < nPost; k++) ops += 17 + 1 + (long)postT[k] * (k == 0 ? 7 : 4) + (k == 0 ? 2 : 0);
+    if (obsOut) *obsOut = obs;
+    return ops + obs;
+}
+
 static void test_a2_budget(void)
 {
     const long M = 3000;
-    // thiet bi thuc: 6 scene, loi o phan tu 2 -> phan tu dau (LIVE truoc loi) van duoc kiem cheo
-    CHECK(SC38ObsAllowed(10, M, 6, 5, 0), "A2-R2 6 scene, ngan sach con du -> cho phep (giu doi chung LIVE truoc NIL)");
-    // 200 scene, anh con co the tron: du tru vuot tran -> khong quan sat
-    CHECK(!SC38ObsAllowed(0, M, 200, 200, 0), "A2-R2 200 scene, anh co the tron -> khong dung ngan sach an toan");
-    CHECK(!SC38ObsAllowed(0, M, 200, 150, 1), "A2-R2 200 scene da that bai, con 150 phan tu -> van khong du");
-    // tinh don dieu: ops tang -> khong the chuyen tu khong cho phep sang cho phep
+    // Anh truoc con co the tron -> KHONG BAO GIO quan sat (moi anh sau co the toi 200 phan tu)
+    CHECK(!SC38ObsAllowed(0, M, 5, 0) && !SC38ObsAllowed(10, M, 0, 0), "A2-R2 anh truoc con co the tron -> khong quan sat (ky vong moi, 4.1)");
+    CHECK(SC38ObsAllowed(10, M, 4, 1), "A2-R2 anh truoc da thieu, 6 scene -> cho phep");
+    CHECK(!SC38ObsAllowed(0, M, 200, 1) && SC38ObsAllowed(0, M, 50, 1), "A2-R2 anh da thieu: du tru theo phan con lai");
+    // Phan vi du cua Codex: anh truoc 6 LIVE (tron), anh sau 200/200/165 -> hai duong bat/tat thong ke GIONG NHAU, vua tran
+    const int posts[3] = {200, 200, 165};
+    long obs = -1;
+    long withObs = a2_model(6, -1, posts, 3, &obs);
+    CHECK(obs == 0 && withObs <= M, "A2-R2 phan vi du 6->200/200/165: khong quan sat, LIVE cuoi doc duoc trong tran");
+    // Quet kich thuoc anh sau bien thien: anh truoc tron -> luon obs = 0 (duong bat == duong tat)
+    int same = 1;
+    for (int a = 0; a <= 200; a += 40) for (int b = 0; b <= 200; b += 50) for (int t2 = 1; t2 <= 30; t2 += 7)
+    {
+        const int pp[3] = {a, b, 200 - b};
+        long o = -1;
+        a2_model(t2, -1, pp, 3, &o);
+        if (o != 0) same = 0;
+    }
+    CHECK(same, "A2-R2 anh truoc tron, moi chuoi kich thuoc anh sau -> khong ton ngan sach an toan");
+    // Anh truoc thieu: chi quan sat sau loi dau, khong co anh sau; tong khong vuot tran (bat bien du tru)
+    int inv = 1;
+    for (int t2 = 1; t2 <= 200; t2 += 13)
+        for (int f = 0; f < t2; f += 5)
+        {
+            long o = 0;
+            long tot = a2_model(t2, f, posts, 3, &o);
+            if (tot > M && o > 0) inv = 0;
+        }
+    CHECK(inv, "A2-R2 anh truoc thieu: quan sat khong day tong qua tran");
+    // Bat bien cong thuc + bien chinh xac
     int mono = 1;
-    for (int t = 0; t <= 200; t += 25)
-        for (int r = 0; r <= t; r += 25)
-            for (int f = 0; f < 2; f++)
-            {
-                int prev = 1;
-                for (long ops = 0; ops <= M; ops += 50)
-                {
-                    int now = SC38ObsAllowed(ops, M, t, r, f);
-                    if (now && !prev) mono = 0;
-                    prev = now;
-                    // bat bien: neu cho phep thi sau chuoi, phan an toan xau nhat van vua tran
-                    if (now && ops + SC38_OBS_CHAIN_COST + SC38ObsReserve(t, r, f) > M) mono = 0;
-                }
-            }
+    for (int r = 0; r <= 200; r += 10)
+    {
+        int prev = 1;
+        for (long ops = 0; ops <= M; ops += 25)
+        {
+            int now = SC38ObsAllowed(ops, M, r, 1);
+            if (now && !prev) mono = 0;
+            prev = now;
+            if (now && ops + SC38_OBS_CHAIN_COST + SC38ObsReserve(r) > M) mono = 0;
+        }
+    }
     CHECK(mono, "A2-R2 cho phep chi khi ops + chuoi + du tru <= tran; don dieu theo ops");
-    // du tru bao gom lan goi khi anh chua that bai
-    CHECK(SC38ObsReserve(6, 0, 0) > SC38ObsReserve(6, 0, 1) && SC38ObsReserve(6, 5, 1) > SC38ObsReserve(6, 0, 1), "A2-R2 du tru tinh lan goi khi anh con co the tron, va phan tu con lai");
-    CHECK(SC38ObsReserve(-1, -1, 1) == SC38ObsReserve(0, 0, 1), "A2-R2 dau vao am duoc chan");
-    long r6 = SC38ObsReserve(6, 5, 0);
-    CHECK(SC38ObsAllowed(M - r6 - SC38_OBS_CHAIN_COST, M, 6, 5, 0) && !SC38ObsAllowed(M - r6 - SC38_OBS_CHAIN_COST + 1, M, 6, 5, 0), "A2-R2 bien chinh xac: tinh ca chi phi chuoi");
+    long r6 = SC38ObsReserve(4);
+    CHECK(SC38ObsAllowed(M - r6 - SC38_OBS_CHAIN_COST, M, 4, 1) && !SC38ObsAllowed(M - r6 - SC38_OBS_CHAIN_COST + 1, M, 4, 1), "A2-R2 bien chinh xac: tinh ca chi phi chuoi");
+    CHECK(SC38ObsReserve(-1) == SC38ObsReserve(0) && SC38ObsReserve(5) > SC38ObsReserve(0), "A2-R2 dau vao am duoc chan; du tru tang theo phan con lai");
 }
 
 static void test_a2_attr(void)

@@ -992,3 +992,24 @@ Quy chế 2.0 được chủ dự án phê duyệt và có hiệu lực từ 14/
   - Khởi tạo `attrRecv` và `attrAbsent` nằm trong `@try`.
   - HUONG-DAN thêm: dừng khi BẤT THƯỜNG (kể cả kèm SAI); trên 100 ms thì tạm dừng kiểm log; 1 lượt.
 - **Test:** 322/322 với cc, c++, clang và clang++; ASan và UBSan với gcc và g++. **Kiểm tra độ nhạy:** 144/145; đột biến còn lọt là đột biến tương đương đã biết từ A.1.
+
+#### 0.2.5-12, sửa tập trung R2 theo quyết định của anh Đạt (Claude, 19/12/2026)
+- **Căn cứ:**
+  - review 6422028512 của Codex (vòng 2, vòng cuối);
+  - tờ trình 7862298743;
+  - quyết định "Sửa tối thiểu" của anh Đạt, khoảng 13:25 (PR #15, issuecomment-7863505706).
+  - Không mở vòng 3.
+- **R2:** mỗi ảnh sau đọc lại `allScenes` và có thể tới 200 phần tử. Vì vậy, khi ảnh trước còn có thể trọn, không có ngân sách nào chứng minh được là dư.
+  - `SC38ObsAllowed` giờ **chỉ** cho phép khi ảnh trước đã có lỗi đầu. Khi đó ứng viên không thể được gọi, nên không có ảnh sau.
+  - Dự trữ = phần còn lại của ảnh trước + chi phí cố định + chọn mẫu.
+- **Điều chỉnh kỳ vọng test (AGENTS.md 4.1):**
+  - Ca "6 scene, ảnh còn có thể trọn": cũ là cho phép quan sát; mới là **không**.
+  - Lý do: cận của ảnh sau không chứng minh được.
+  - Ảnh hưởng: LIVE nằm trước NIL đầu không được kiểm chéo; nếu không có LIVE sau NIL thì kết luận THIẾU DỮ LIỆU.
+  - Ý kiến Reviewer: Codex nêu đây là ví dụ sửa tối thiểu.
+  - Quyết định: anh Đạt duyệt như trên.
+- **Thêm cùng lần sửa:**
+  - test so hai đường bật/tắt thống kê trên chuỗi kích thước ảnh sau biến thiên, gồm phản ví dụ 6 → 200/200/165 của Codex: không tiêu ngân sách an toàn, LIVE cuối vẫn đọc được trong trần;
+  - mã ngoại lệ phần tử trung tính `SC38_EL_THREW` ("ngoai le / khong doc duoc"), không còn ghi "getter thieu/sai ABI";
+  - đối chứng R4 thêm LỆCH trên chính mẫu có ảnh sau (FRONT/OTHER), giữ nguyên ca LỆCH trên OTHER.
+- **Test:** 333/333 với cc, c++, clang và clang++; ASan và UBSan với gcc và g++. **Kiểm tra độ nhạy:** 145/146; đột biến còn lọt là đột biến tương đương đã biết.

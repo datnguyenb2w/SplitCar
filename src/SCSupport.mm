@@ -343,7 +343,8 @@ typedef enum
 typedef enum
 {
     SC38_EL_NONE = 0, SC38_EL_UNREAD = 1, SC38_EL_NILCLIENT = 2, SC38_EL_BADBUNDLE = 3,
-    SC38_EL_BADPID = 4, SC38_EL_BADIDENT = 5
+    SC38_EL_BADPID = 4, SC38_EL_BADIDENT = 5,
+    SC38_EL_THREW = 6   // NV-03A.2 sua tap trung: ngoai le khi xu ly phan tu (trung tinh, KHONG ket luan thieu API)
 } SC38ElemStatus;
 
 typedef struct
@@ -474,7 +475,7 @@ static inline int SC38SnapElem(SC38Snap *s, int idx, SC38ElemState st, SC38ElemS
 static inline void SC38SnapElemThrew(SC38Snap *s, int idx, int noted)
 {
     if (!noted) SC38SnapNoteState(s, SC38_ES_UNREAD);
-    SC38SnapFail(s, SC38_SNAP_ELEM, SC38_EL_UNREAD, idx);
+    SC38SnapFail(s, SC38_SNAP_ELEM, SC38_EL_THREW, idx);
 }
 
 // Dung doc giua chung (het ngan sach / loi duyet tap): giu loi dau, khong suy vang mat
@@ -593,26 +594,26 @@ static inline SC38AttrStep SC38AttrGate(int hasMethod, int responds, const char 
     return SC38_AS_OK;
 }
 
-// Vong 2 R2: chi dung ngan sach CHUNG MINH DUOC LA DU. Du tru = can tren chi phi doc con lai cua phan an toan:
-// phan con lai cua anh truoc + chi phi co dinh + chon mau (toi da SC38_SCAN_MAX app + danh sach chay) + neu anh
-// truoc CON co the tron ven: toi da SC38_MAX_SAMPLES lan goi, moi lan gom anh sau day du. Hang so la can tren theo ma.
+// Vong 2 R2 + sua tap trung (quyet dinh anh Dat 19/12/2026): chi dung ngan sach CHUNG MINH DUOC LA DU.
+// Moi anh sau doc lai allScenes, co the toi SC38_SNAP_MAX phan tu -> khi anh truoc CON co the tron ven thi khong co
+// ngan sach nao chung minh duoc la du (4 x 200 x 10 > tran) -> KHONG quan sat. Chi quan sat khi anh truoc DA co loi
+// dau: khi do ung vien khong the duoc goi (SC38ShouldCall can anh tron), khong co anh sau; du tru = phan con lai
+// cua anh truoc + chi phi co dinh + chon mau. Hang so la can tren theo ma.
 #define SC38_OBS_ELEM_WORST   10  // moi phan tu anh (that: toi da 9 luot doc voi trang thai hien thi)
 #define SC38_OBS_FIXED_WORST  24  // allScenes + nguon 1 + ngoai le mot chieu + PID front (that: <= 12)
 #define SC38_OBS_APP_WORST     4  // moi app khi chon mau (that: bundle 1 + processState 1 + pid 1)
-#define SC38_OBS_CALL_WORST   24  // moi lan goi ngoai anh sau (that: kiem truoc 3 + sau goi 11 + PID cuoi 2)
 #define SC38_OBS_CHAIN_COST    6  // chuoi quy app: 3 buoc x (kiem + goi)
-static inline long SC38ObsReserve(int total, int remaining, int preFailed)
+// Du tru khi anh truoc da co loi dau (khong con lan goi / anh sau).
+static inline long SC38ObsReserve(int remaining)
 {
-    if (total < 0) total = 0;
     if (remaining < 0) remaining = 0;
-    long r = (long)remaining * SC38_OBS_ELEM_WORST + SC38_OBS_FIXED_WORST +
-             (long)SC38_SCAN_MAX * SC38_OBS_APP_WORST + (SC38_SCAN_MAX + 1);
-    if (!preFailed) r += (long)SC38_MAX_SAMPLES * (SC38_OBS_CALL_WORST + 1 + (long)total * SC38_OBS_ELEM_WORST);
-    return r;
+    return (long)remaining * SC38_OBS_ELEM_WORST + SC38_OBS_FIXED_WORST +
+           (long)SC38_SCAN_MAX * SC38_OBS_APP_WORST + (SC38_SCAN_MAX + 1);
 }
-static inline int SC38ObsAllowed(long ops, long opsMax, int total, int remaining, int preFailed)
+static inline int SC38ObsAllowed(long ops, long opsMax, int remaining, int preFailed)
 {
-    return ops + SC38ObsReserve(total, remaining, preFailed) + SC38_OBS_CHAIN_COST <= opsMax;
+    if (!preFailed) return 0; // con kha nang goi -> moi anh sau co the toi 200 phan tu -> khong chung minh duoc du
+    return ops + SC38ObsReserve(remaining) + SC38_OBS_CHAIN_COST <= opsMax;
 }
 
 static inline int SC38AttrChainConfirmed(const SC38Attr *a)
@@ -766,6 +767,7 @@ static inline const char *SC38ElemName(SC38ElemStatus e)
         case SC38_EL_BADBUNDLE: return "bundle client khong hop le";
         case SC38_EL_BADPID: return "PID client khong hop le";
         case SC38_EL_BADIDENT: return "identifier khong hop le";
+        case SC38_EL_THREW: return "ngoai le / khong doc duoc";
         default: return "-";
     }
 }
@@ -1213,7 +1215,7 @@ static NSString *SC38AttrBundle(id sc, SC38Ctx *c, SC38Attr *a, const SC38Snap *
 {
     static const char *sels[3] = {"definition", "clientIdentity", "bundleIdentifier"};
     static const char *recvNames[3] = {"FBScene", "FBSSceneDefinition", "FBSSceneClientIdentity"};
-    if (c.exhausted || !SC38ObsAllowed(c.ops, kSC38OpsMax, snap->total, snap->total - snap->visited, snap->status != SC38_SNAP_OK))
+    if (c.exhausted || !SC38ObsAllowed(c.ops, kSC38OpsMax, snap->total - snap->visited, snap->status != SC38_SNAP_OK))
     {
         SC38AttrNoteChain(a, 0, SC38_AS_BUDGET);
         return nil;
