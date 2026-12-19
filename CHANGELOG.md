@@ -966,3 +966,29 @@ Quy chế 2.0 được chủ dự án phê duyệt và có hiệu lực từ 14/
 **Kiểm tra độ nhạy:** 130/131. Đột biến còn lọt là đột biến tương đương đã biết từ A.1 (cờ BẤT THƯỜNG độc lập).
 
 **Thử trên xe:** chưa thử, cần cổng 2.
+
+#### 0.2.5-12, vòng 1: sửa R1–R5 theo review 6421752881 của Codex (Claude, 19/12/2026)
+- **R1 (giữ bằng chứng LIVE khi có ngoại lệ):**
+  - Mỗi phần tử có `@try` riêng. Ngoại lệ ở một phần tử chỉ làm phần tử đó thành lỗi (`SC38SnapElemThrew`); vòng vẫn duyệt tiếp. Ngoại lệ khi duyệt cả tập thì dừng đọc (`SC38SnapAbort`).
+  - **Mọi** LIVE đã xác thực được ghi **ngay** vào `xb[]` (`SC38SnapEvidenceLive`), trước khi đọc settings hay trạng thái hiển thị. Mỗi phần tử chỉ được đếm một lần.
+  - `el[]` vẫn chỉ gồm phần tử trước lỗi đầu, nên quyết định của A.1 không đổi.
+- **R2 (ngân sách):**
+  - Chuỗi quy app chỉ chạy khi `SC38ObsAllowed` thoả: số lượt đã đọc + dự trữ xấu nhất của phần an toàn + 6 ≤ 3.000.
+  - Dự trữ gồm: phần còn lại của ảnh trước; chi phí cố định; chọn mẫu (400 app × 4, cộng danh sách chạy); và, nếu ảnh trước còn có thể trọn, 4 lần gọi, mỗi lần kèm một ảnh sau đầy đủ.
+  - Các hằng số là cận trên, lớn hơn mức đọc thực tế trong mã.
+  - `SCSigOK` không tính lượt bị từ chối vì chạm trần vào bộ đếm thực đọc; số lượt từ chối được ghi riêng.
+- **R3 (chốt trước khi gọi getter):** `SC38AttrGate` đòi đủ ba điều kiện: receiver đáp ứng, có method, và encoding đúng **nguyên văn** `@16@0:8`.
+  - Có method nhưng receiver không đáp ứng, hoặc đáp ứng (forward) mà không có method: MÂU THUẪN, không gọi, không kết luận thiếu.
+  - THIẾU chỉ khi không có method **và** không đáp ứng.
+- **R4 (độ phủ):**
+  - Mã thật và test dùng chung các hàm quyết định: `SC38SnapElem`, `SC38SnapElemThrew`, `SC38SnapAbort`, `SC38AttrGate`, `SC38ObsAllowed`.
+  - Thêm đối chứng của Codex: ném trước `PutEx` và NIL đứng trước. Cả hai đều giữ YES.
+  - Thêm luồng thật: ảnh sau của mẫu FRONT và mẫu OTHER, 2 thứ tự, có và không có LỆCH.
+  - Thêm bảng 5 ca cho `SC38AttrGate`, bất biến ngân sách và biên chính xác.
+  - **Giới hạn:** các dòng ObjC (gọi hàm, `@try`, gán `negSeenLive`) vẫn chỉ được kiểm khi biên dịch và khi thử trên máy.
+- **R5 (log và hướng dẫn):**
+  - Khi `diagDryRun` bật, khối metadata nền dùng 90 dòng, để 10 dòng cho A.2 (thực tế dùng 8). Khi tắt, giữ nguyên 100 dòng.
+  - Ghi riêng lớp nơi xác nhận THIẾU, tức lớp gây DỪNG.
+  - Khởi tạo `attrRecv` và `attrAbsent` nằm trong `@try`.
+  - HUONG-DAN thêm: dừng khi BẤT THƯỜNG (kể cả kèm SAI); trên 100 ms thì tạm dừng kiểm log; 1 lượt.
+- **Test:** 322/322 với cc, c++, clang và clang++; ASan và UBSan với gcc và g++. **Kiểm tra độ nhạy:** 144/145; đột biến còn lọt là đột biến tương đương đã biết từ A.1.

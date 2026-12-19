@@ -369,8 +369,9 @@ typedef struct
     int n;
     SC38SnapEl el[SC38_SNAP_MAX];
     // NV-03A.2 (P1-3, muc 9.1): duyet tiep sau loi dau. el[] van CHI gom phan tu truoc loi dau (quyet dinh A.1
-    // khong doi). LIVE doc duoc SAU loi dau ghi vao vung bang chung bo sung xb[] - chi dung cho thong ke va chot
-    // dung anh sau (SC38SnapPostLive); khong bao gio cho NO, khong tham gia chon mau.
+    // khong doi). Vong 2 (R1): MOI LIVE da xac thuc (truoc hay sau loi dau) ghi NGAY vao vung bang chung xb[],
+    // truoc moi thao tac co the nem - chi dung cho thong ke va chot dung anh sau (SC38SnapPostLive);
+    // khong bao gio cho NO, khong tham gia chon mau.
     int visited;            // so phan tu da xet (moi trang thai)
     int scanAborted;        // dung doc giua chung (het ngan sach / ngoai le / loi tap hop)
     int nLive, nNil, nUnverified, nUnread; // thong ke theo trang thai (muc 3.1)
@@ -441,15 +442,46 @@ static inline void SC38SnapNoteState(SC38Snap *s, SC38ElemState st)
     else s->nUnread++;
 }
 
-// NV-03A.2 muc 9.1: LIVE da xac thuc doc duoc SAU loi dau -> vung bo sung. Chi nhan khi anh da that bai
-// (truoc loi dau thi dung SC38SnapPutEx nhu A.1). Tra 1 neu da ghi.
-static inline int SC38SnapExtraLive(SC38Snap *s, const char *bundle, long long pid, const char *ident)
+// NV-03A.2 vong 2 (R1): ghi bang chung LIVE da xac thuc vao xb[] (moi vi tri). Tra 1 neu da ghi.
+static inline int SC38SnapEvidenceLive(SC38Snap *s, const char *bundle, long long pid, const char *ident)
 {
-    if (s->status == SC38_SNAP_OK) return 0;
     if (!SC38StrLenOK(bundle) || !SC38PidValid(pid) || !SC38StrLenOK(ident)) return 0;
     if (s->nx >= SC38_SNAP_MAX) return 0;
     SC38CopyBid(s->xb[s->nx++], bundle);
     return 1;
+}
+
+// NV-03A.2 vong 2 (R1, R4): QUYET DINH ghi mot phan tu, dung chung giua ma that (SC38TakeSnap) va test.
+// st = trang thai da doc; why = ly do khi khong phai LIVE. LIVE thieu truong -> UNVERIFIED (khong roi sang NIL).
+// LIVE hop le: dem 1 lan, ghi bang chung NGAY. Tra 1 neu phan tu nam TRUOC loi dau va la LIVE -> nguoi goi doc
+// trang thai hien thi roi SC38SnapPutEx (nhu A.1); tra 0 neu khong can doc them.
+static inline int SC38SnapElem(SC38Snap *s, int idx, SC38ElemState st, SC38ElemStatus why, const char *b, long long pid, const char *ident)
+{
+    int before = s->status == SC38_SNAP_OK;
+    if (st == SC38_ES_LIVE && (!SC38StrLenOK(b) || !SC38PidValid(pid) || !SC38StrLenOK(ident)))
+    {
+        st = SC38_ES_UNVERIFIED;
+        why = !SC38StrLenOK(b) ? SC38_EL_BADBUNDLE : !SC38PidValid(pid) ? SC38_EL_BADPID : SC38_EL_BADIDENT;
+    }
+    SC38SnapNoteState(s, st);
+    if (st != SC38_ES_LIVE) { SC38SnapFail(s, SC38_SNAP_ELEM, why, idx); return 0; }
+    SC38SnapEvidenceLive(s, b, pid, ident);
+    return before;
+}
+
+// Ngoai le khi xu ly MOT phan tu (khong phai loi duyet tap): phan tu thanh loi, duyet tiep.
+// noted = phan tu da duoc dem trang thai truoc khi nem (khong dem hai lan).
+static inline void SC38SnapElemThrew(SC38Snap *s, int idx, int noted)
+{
+    if (!noted) SC38SnapNoteState(s, SC38_ES_UNREAD);
+    SC38SnapFail(s, SC38_SNAP_ELEM, SC38_EL_UNREAD, idx);
+}
+
+// Dung doc giua chung (het ngan sach / loi duyet tap): giu loi dau, khong suy vang mat
+static inline void SC38SnapAbort(SC38Snap *s, SC38SnapStatus st, int idx)
+{
+    s->scanAborted = 1;
+    SC38SnapFail(s, st, SC38_EL_NONE, idx);
 }
 
 // Ket thuc: so phan tu da them phai bang so tap hop bao cao (tap doi trong luc duyet -> khong tron ven)
@@ -488,7 +520,7 @@ static inline SC38Tri SC38SnapLive(const SC38Snap *s, const char *b)
 // NV-03A.1 R3a: CHI dung cho anh SAU loi goi. Bang chung duong da xac thuc (phan tu da ghi du: client khac nil,
 // bundle, PID, identifier hop le) cua bundle b duoc giu ca khi phan tu sau do loi / het ngan sach / nem ngoai le.
 // Vang mat (NO) van doi anh tron ven. Anh TRUOC van dung SC38SnapLive (khong doi tieu chi).
-// NV-03A.2 muc 9.1: nhan ca LIVE o vung bo sung (sau loi dau) -> khong phu thuoc thu tu loi/LIVE.
+// NV-03A.2 muc 9.1 + vong 2 R1: nhan LIVE o vung bang chung (moi vi tri) -> khong phu thuoc thu tu loi/LIVE.
 static inline SC38Tri SC38SnapPostLive(const SC38Snap *s, const char *b)
 {
     if (!s || !SC38StrLenOK(b)) return SC38_TRI_UNKNOWN;
@@ -517,7 +549,8 @@ typedef enum
     SC38_AS_BADRES = 5,      // ket qua sai lop / chuoi khong hop le
     SC38_AS_EXC = 6,         // ngoai le
     SC38_AS_BUDGET = 7,      // het ngan sach / bo qua de uu tien an toan
-    SC38_AS_N = 8
+    SC38_AS_CONFLICT = 8,    // vong 2 R3: co method nhung receiver khong dap ung, hoac dap ung (forward) ma khong co method
+    SC38_AS_N = 9
 } SC38AttrStep;
 
 typedef struct
@@ -548,6 +581,38 @@ static inline void SC38AttrNoteNil(SC38Attr *a, const char *attr)
     if (!SC38StrLenOK(attr)) { a->nilUnattr++; return; }
     a->nilAttr++;
     if (a->nNilBid < SC38_SNAP_MAX) SC38CopyBid(a->nilBid[a->nNilBid++], attr);
+}
+
+// Vong 2 R3: chot TRUOC moi lan gui, tren receiver that: dap ung + co method + encoding DUNG NGUYEN VAN ho so (@16@0:8).
+// Mau thuan / forward -> khong goi, khong ket luan thieu. THIEU chi khi khong method VA khong dap ung.
+static inline SC38AttrStep SC38AttrGate(int hasMethod, int responds, const char *enc)
+{
+    if (!hasMethod && !responds) return SC38_AS_ABSENT;
+    if (!hasMethod || !responds) return SC38_AS_CONFLICT;
+    if (!enc || strcmp(enc, "@16@0:8") != 0) return SC38_AS_BADSIG;
+    return SC38_AS_OK;
+}
+
+// Vong 2 R2: chi dung ngan sach CHUNG MINH DUOC LA DU. Du tru = can tren chi phi doc con lai cua phan an toan:
+// phan con lai cua anh truoc + chi phi co dinh + chon mau (toi da SC38_SCAN_MAX app + danh sach chay) + neu anh
+// truoc CON co the tron ven: toi da SC38_MAX_SAMPLES lan goi, moi lan gom anh sau day du. Hang so la can tren theo ma.
+#define SC38_OBS_ELEM_WORST   10  // moi phan tu anh (that: toi da 9 luot doc voi trang thai hien thi)
+#define SC38_OBS_FIXED_WORST  24  // allScenes + nguon 1 + ngoai le mot chieu + PID front (that: <= 12)
+#define SC38_OBS_APP_WORST     4  // moi app khi chon mau (that: bundle 1 + processState 1 + pid 1)
+#define SC38_OBS_CALL_WORST   24  // moi lan goi ngoai anh sau (that: kiem truoc 3 + sau goi 11 + PID cuoi 2)
+#define SC38_OBS_CHAIN_COST    6  // chuoi quy app: 3 buoc x (kiem + goi)
+static inline long SC38ObsReserve(int total, int remaining, int preFailed)
+{
+    if (total < 0) total = 0;
+    if (remaining < 0) remaining = 0;
+    long r = (long)remaining * SC38_OBS_ELEM_WORST + SC38_OBS_FIXED_WORST +
+             (long)SC38_SCAN_MAX * SC38_OBS_APP_WORST + (SC38_SCAN_MAX + 1);
+    if (!preFailed) r += (long)SC38_MAX_SAMPLES * (SC38_OBS_CALL_WORST + 1 + (long)total * SC38_OBS_ELEM_WORST);
+    return r;
+}
+static inline int SC38ObsAllowed(long ops, long opsMax, int total, int remaining, int preFailed)
+{
+    return ops + SC38ObsReserve(total, remaining, preFailed) + SC38_OBS_CHAIN_COST <= opsMax;
 }
 
 static inline int SC38AttrChainConfirmed(const SC38Attr *a)
@@ -920,7 +985,9 @@ static void SCDumpSceneSelectors(void)
 {
     @try
     {
-        static const int kMaxLines = 100;
+        // NV-03A.2 vong 2 R5: khi diagDryRun BAT, danh 10 dong cua tran 100 cho metadata/thong ke A.2 (khoi do kho).
+        // OFF: giu nguyen 100 dong nhu nen.
+        const int kMaxLines = SCHookEnabled(kSCDiagDryRun) ? 90 : 100;
         static const int kMaxProcLines = 15;
         static const int kMaxFgLines = 10; // NV-03A.1: getter hien thi/client cho nguon 2 app phia truoc (nam trong tran 100)
         NSMutableArray<NSString *> *cand = [NSMutableArray array], *proc = [NSMutableArray array], *rest = [NSMutableArray array], *fgl = [NSMutableArray array];
@@ -1045,6 +1112,8 @@ static const NSUInteger kSC38SkipsMax = 8;
 @property (nonatomic) const long long *expected;                   // NV-03A.1 R4: PID ky vong theo mau (mang tren stack)
 @property (nonatomic, strong) NSString *negBid;                    // NV-03A.1 R3: bundle mau am da chot (nil neu khong co)
 @property (nonatomic, strong) NSMutableArray *attrRecv;            // NV-03A.2: lop receiver that + chu ky da do cho 3 buoc (metadata dich danh)
+@property (nonatomic, strong) NSMutableArray *attrAbsent;          // NV-03A.2 vong 2 R5: lop receiver noi xac nhan THIEU (gay DUNG)
+@property (nonatomic) NSInteger rejected;                          // vong 2 R2: so lan doc bi tu choi vi tran
 @end
 @implementation SC38Ctx
 @end
@@ -1059,7 +1128,9 @@ static void SC38Skip(SC38Ctx *c, NSString *s)
 static BOOL SCSigOK(id o, NSString *sel, NSString *expect, SC38Ctx *c)
 {
     if (!o) return NO;
-    if (++c.ops > kSC38OpsMax) { c.exhausted = YES; return NO; }
+    // NV-03A.2 vong 2 R2: lan bi tu choi vi tran khong tinh vao bo dem thuc doc
+    if (c.ops + 1 > kSC38OpsMax) { c.exhausted = YES; c.rejected++; return NO; }
+    c.ops++;
     Method m = class_getInstanceMethod(object_getClass(o), NSSelectorFromString(sel));
     if (!m) { SC38Skip(c, [NSString stringWithFormat:@"%@ (khong co)", sel]); return NO; }
     NSString *norm = SCNormalizeEncoding(method_getTypeEncoding(m));
@@ -1137,27 +1208,35 @@ static NSSet<NSString *> *SC38RunningBundles(id ctrl, SC38Ctx *c)
 
 // NV-03A.2 muc 3.2: chay chuoi quy app tren DUNG receiver. Tra bundle hop le hoac nil; ghi buoc dung vao a.
 // Khong tach bundle tu identifier, khong dung app ghi truoc / clientHandle / ket qua ung vien.
-// Uu tien an toan (muc 9.5): chi chay khi con > nua ngan sach doc.
-static NSString *SC38AttrBundle(id sc, SC38Ctx *c, SC38Attr *a)
+// Vong 2: R2 - chi khi ngan sach du chung minh duoc (SC38ObsAllowed); R3 - chot SC38AttrGate truoc MOI lan gui.
+static NSString *SC38AttrBundle(id sc, SC38Ctx *c, SC38Attr *a, const SC38Snap *snap)
 {
     static const char *sels[3] = {"definition", "clientIdentity", "bundleIdentifier"};
     static const char *recvNames[3] = {"FBScene", "FBSSceneDefinition", "FBSSceneClientIdentity"};
+    if (c.exhausted || !SC38ObsAllowed(c.ops, kSC38OpsMax, snap->total, snap->total - snap->visited, snap->status != SC38_SNAP_OK))
+    {
+        SC38AttrNoteChain(a, 0, SC38_AS_BUDGET);
+        return nil;
+    }
     id o = sc;
     for (int k = 0; k < 3; k++)
     {
         @try
         {
-            if (c.exhausted || c.ops + 2 > kSC38OpsMax / 2) { SC38AttrNoteChain(a, k, SC38_AS_BUDGET); return nil; }
             Class rc = NSClassFromString(@(recvNames[k]));
             if (!rc || !o || ![o isKindOfClass:rc]) { SC38AttrNoteChain(a, k, SC38_AS_BADRECV); return nil; }
             c.ops++;
             SEL sel = sel_registerName(sels[k]);
             Method m = class_getInstanceMethod(object_getClass(o), sel);
+            BOOL responds = [o respondsToSelector:sel];
             const char *enc = m ? method_getTypeEncoding(m) : NULL;
+            SC38AttrStep gate = SC38AttrGate(m != NULL, responds, enc);
             if (c.attrRecv && [c.attrRecv[k] isKindOfClass:[NSNull class]])
-                c.attrRecv[k] = [NSString stringWithFormat:@"-[%s %s] %s", object_getClassName(o), sels[k], m ? (enc ?: "?") : ([o respondsToSelector:sel] ? "(forward, khong co method)" : "KHONG CO")];
-            if (!m) { SC38AttrNoteChain(a, k, [o respondsToSelector:sel] ? SC38_AS_BADSIG : SC38_AS_ABSENT); return nil; }
-            if (![SCNormalizeEncoding(enc) isEqualToString:@"@@:"]) { SC38AttrNoteChain(a, k, SC38_AS_BADSIG); return nil; }
+                c.attrRecv[k] = [NSString stringWithFormat:@"-[%s %s] %s%s", object_getClassName(o), sels[k], m ? (enc ?: "?") : "KHONG CO method",
+                                 responds ? "" : " (khong dap ung)"];
+            if (gate == SC38_AS_ABSENT && c.attrAbsent && [c.attrAbsent[k] isKindOfClass:[NSNull class]])
+                c.attrAbsent[k] = @(object_getClassName(o));
+            if (gate != SC38_AS_OK) { SC38AttrNoteChain(a, k, gate); return nil; }
             c.ops++;
             id r = ((id (*)(id, SEL))objc_msgSend)(o, sel);
             if (!r) { SC38AttrNoteChain(a, k, SC38_AS_NILRES); return nil; }
@@ -1204,78 +1283,81 @@ static void SC38TakeSnap(id manager, SC38Snap *snap, BOOL wantFg, SC38Ctx *c, NS
         int idx = 0;
         for (id sc in (id<NSFastEnumeration>)all)
         {
-            if (c.exhausted) { SC38SnapFail(snap, SC38_SNAP_BUDGET, SC38_EL_NONE, idx); snap->scanAborted = 1; break; }
-            BOOL before = snap->status == SC38_SNAP_OK; // phan tu nay nam truoc loi dau?
-            int s1 = 0, s2 = 0, s3 = 0;
-            id cp = SC38Get(sc, @"clientProcess", c, &s1);
-            if (!s1)
+            if (c.exhausted) { SC38SnapAbort(snap, SC38_SNAP_BUDGET, idx); break; }
+            BOOL noted = NO, budgetStop = NO;
+            // Vong 2 R1: ngoai le cua MOT phan tu -> phan tu loi, duyet tiep; bang chung LIVE da ghi khong mat.
+            @try
             {
-                if (c.exhausted) { SC38SnapFail(snap, SC38_SNAP_BUDGET, SC38_EL_UNREAD, idx); snap->scanAborted = 1; break; }
-                SC38SnapNoteState(snap, SC38_ES_UNREAD);
-                SC38SnapFail(snap, SC38_SNAP_ELEM, SC38_EL_UNREAD, idx);
-                if (badClassOut && before) *badClassOut = @(object_getClassName(sc));
-                idx++;
-                continue;
-            }
-            if (!cp)
-            {
-                // NIL: client doc duoc ra nil. Khong PID, khong bang chung song.
-                SC38SnapNoteState(snap, SC38_ES_NIL);
-                SC38SnapFail(snap, SC38_SNAP_ELEM, SC38_EL_NILCLIENT, idx);
-                if (badClassOut && before) *badClassOut = @(object_getClassName(sc));
-                if (attr) SC38AttrNoteNil(attr, SC38AttrBundle(sc, c, attr).UTF8String);
-                idx++;
-                continue;
-            }
-            id b = SC38Get(cp, @"bundleIdentifier", c, &s2);
-            long long pid = SC38PidOfProcess(cp, c);
-            id ident = SC38Get(sc, @"identifier", c, &s3);
-            if (c.exhausted) { SC38SnapFail(snap, SC38_SNAP_BUDGET, SC38_EL_NONE, idx); snap->scanAborted = 1; break; }
-            NSString *bs = SC38Str(b), *is = SC38Str(ident);
-            // UNVERIFIED: client khac nil nhung thieu truong -> KHONG roi sang NIL
-            if (!s2 || !s3 || !bs || !is || !SC38PidValid(pid))
-            {
-                SC38SnapNoteState(snap, SC38_ES_UNVERIFIED);
-                SC38ElemStatus why = (!s2 || !s3) ? SC38_EL_UNREAD : !bs ? SC38_EL_BADBUNDLE : !SC38PidValid(pid) ? SC38_EL_BADPID : SC38_EL_BADIDENT;
-                SC38SnapFail(snap, SC38_SNAP_ELEM, why, idx);
-                if (badClassOut && before) *badClassOut = [NSString stringWithFormat:@"%s/%s", object_getClassName(sc), object_getClassName(cp)];
-                idx++;
-                continue;
-            }
-            SC38SnapNoteState(snap, SC38_ES_LIVE);
-            if (attr) SC38AttrNoteLive(attr, SC38AttrBundle(sc, c, attr).UTF8String, bs.UTF8String); // kiem cheo, chi dem
-            if (!before)
-            {
-                SC38SnapExtraLive(snap, bs.UTF8String, pid, is.UTF8String); // muc 9.1: chi thong ke + chot dung anh sau
-                idx++;
-                continue;
-            }
-            // R1: phan loai lop client (YES/NO/KHONG RO), va voi anh co wantFg: trang thai hien thi cua MOI phan tu;
-            // phan tu dang hien thi con doc man hinh (displayIdentity.isMainDisplay) va vai tro (lop settings).
-            SC38Tri isApp = !appCls ? SC38_TRI_UNKNOWN : ([cp isKindOfClass:appCls] ? SC38_TRI_YES : SC38_TRI_NO);
-            SC38Tri fg = SC38_TRI_UNKNOWN, occ = SC38_TRI_UNKNOWN, mainD = SC38_TRI_UNKNOWN, role = SC38_TRI_UNKNOWN;
-            if (wantFg)
-            {
-                int s4 = 0;
-                id settings = SC38Get(sc, @"settings", c, &s4);
-                if (s4 && settings)
+                int s1 = 0, s2 = 0, s3 = 0;
+                BOOL before = snap->status == SC38_SNAP_OK;
+                id cp = SC38Get(sc, @"clientProcess", c, &s1);
+                if (!s1)
                 {
-                    if (SCSigOK(settings, @"isForeground", @"B@:", c)) fg = objcInvokeT(settings, @"isForeground", BOOL) ? SC38_TRI_YES : SC38_TRI_NO;
-                    if (SCSigOK(settings, @"isOccluded", @"B@:", c)) occ = objcInvokeT(settings, @"isOccluded", BOOL) ? SC38_TRI_YES : SC38_TRI_NO;
-                    if (fg == SC38_TRI_YES && occ == SC38_TRI_NO)
+                    if (c.exhausted) budgetStop = YES;
+                    else { SC38SnapElem(snap, idx, SC38_ES_UNREAD, SC38_EL_UNREAD, NULL, 0, NULL); noted = YES; }
+                    if (badClassOut && before && !budgetStop) *badClassOut = @(object_getClassName(sc));
+                }
+                else if (!cp)
+                {
+                    // NIL: client doc duoc ra nil. Khong PID, khong bang chung song.
+                    SC38SnapElem(snap, idx, SC38_ES_NIL, SC38_EL_NILCLIENT, NULL, 0, NULL);
+                    noted = YES;
+                    if (badClassOut && before) *badClassOut = @(object_getClassName(sc));
+                    if (attr) SC38AttrNoteNil(attr, SC38AttrBundle(sc, c, attr, snap).UTF8String);
+                }
+                else
+                {
+                    id b = SC38Get(cp, @"bundleIdentifier", c, &s2);
+                    long long pid = SC38PidOfProcess(cp, c);
+                    id ident = SC38Get(sc, @"identifier", c, &s3);
+                    if (c.exhausted) budgetStop = YES;
+                    else
                     {
-                        Class roleCls = NSClassFromString(@"UIApplicationSceneSettings");
-                        role = !roleCls ? SC38_TRI_UNKNOWN : ([settings isKindOfClass:roleCls] ? SC38_TRI_YES : SC38_TRI_NO);
-                        id disp = SCGetObj(settings, @"displayIdentity", c);
-                        if (disp && SCSigOK(disp, @"isMainDisplay", @"B@:", c))
-                            mainD = objcInvokeT(disp, @"isMainDisplay", BOOL) ? SC38_TRI_YES : SC38_TRI_NO;
+                        NSString *bs = SC38Str(b), *is = SC38Str(ident);
+                        BOOL readOK = s2 && s3;
+                        int readMore = SC38SnapElem(snap, idx, readOK ? SC38_ES_LIVE : SC38_ES_UNVERIFIED, SC38_EL_UNREAD,
+                                                    bs.UTF8String, pid, is.UTF8String);
+                        noted = YES;
+                        BOOL isLive = readOK && bs && is && SC38PidValid(pid);
+                        if (!isLive && badClassOut && before) *badClassOut = [NSString stringWithFormat:@"%s/%s", object_getClassName(sc), object_getClassName(cp)];
+                        if (isLive && attr) SC38AttrNoteLive(attr, SC38AttrBundle(sc, c, attr, snap).UTF8String, bs.UTF8String); // kiem cheo, chi dem
+                        if (readMore)
+                        {
+                            // R1: phan loai lop client (YES/NO/KHONG RO), va voi anh co wantFg: trang thai hien thi cua MOI phan tu;
+                            // phan tu dang hien thi con doc man hinh (displayIdentity.isMainDisplay) va vai tro (lop settings).
+                            SC38Tri isApp = !appCls ? SC38_TRI_UNKNOWN : ([cp isKindOfClass:appCls] ? SC38_TRI_YES : SC38_TRI_NO);
+                            SC38Tri fg = SC38_TRI_UNKNOWN, occ = SC38_TRI_UNKNOWN, mainD = SC38_TRI_UNKNOWN, role = SC38_TRI_UNKNOWN;
+                            if (wantFg)
+                            {
+                                int s4 = 0;
+                                id settings = SC38Get(sc, @"settings", c, &s4);
+                                if (s4 && settings)
+                                {
+                                    if (SCSigOK(settings, @"isForeground", @"B@:", c)) fg = objcInvokeT(settings, @"isForeground", BOOL) ? SC38_TRI_YES : SC38_TRI_NO;
+                                    if (SCSigOK(settings, @"isOccluded", @"B@:", c)) occ = objcInvokeT(settings, @"isOccluded", BOOL) ? SC38_TRI_YES : SC38_TRI_NO;
+                                    if (fg == SC38_TRI_YES && occ == SC38_TRI_NO)
+                                    {
+                                        Class roleCls = NSClassFromString(@"UIApplicationSceneSettings");
+                                        role = !roleCls ? SC38_TRI_UNKNOWN : ([settings isKindOfClass:roleCls] ? SC38_TRI_YES : SC38_TRI_NO);
+                                        id disp = SCGetObj(settings, @"displayIdentity", c);
+                                        if (disp && SCSigOK(disp, @"isMainDisplay", @"B@:", c))
+                                            mainD = objcInvokeT(disp, @"isMainDisplay", BOOL) ? SC38_TRI_YES : SC38_TRI_NO;
+                                    }
+                                }
+                            }
+                            if (!SC38SnapPutEx(snap, idx, bs.UTF8String, pid, is.UTF8String, isApp, mainD, role, fg, occ) && badClassOut)
+                                *badClassOut = [NSString stringWithFormat:@"%s/%s", object_getClassName(sc), object_getClassName(cp)];
+                        }
                     }
                 }
             }
-            if (!SC38SnapPutEx(snap, idx, bs.UTF8String, pid, is.UTF8String, isApp, mainD, role, fg, occ))
+            @catch (NSException *e)
             {
-                if (badClassOut) *badClassOut = [NSString stringWithFormat:@"%s/%s", object_getClassName(sc), object_getClassName(cp)];
+                (void)e;
+                SC38SnapElemThrew(snap, idx, noted);
+                if (badClassOut && !*badClassOut) *badClassOut = @(object_getClassName(sc));
             }
+            if (budgetStop) { SC38SnapAbort(snap, SC38_SNAP_BUDGET, idx); break; }
             idx++;
         }
         SC38SnapEnd(snap);
@@ -1283,8 +1365,8 @@ static void SC38TakeSnap(id manager, SC38Snap *snap, BOOL wantFg, SC38Ctx *c, NS
     @catch (NSException *e)
     {
         (void)e;
-        snap->scanAborted = 1;
-        SC38SnapFail(snap, SC38_SNAP_EXC, SC38_EL_NONE, snap->checked);
+        // loi duyet tap (khong phai mot phan tu): dung doc, giu loi dau va bang chung da ghi
+        SC38SnapAbort(snap, SC38_SNAP_EXC, snap->visited);
         if (snap->status == SC38_SNAP_NOTTAKEN) snap->status = SC38_SNAP_EXC;
     }
 }
@@ -1497,10 +1579,12 @@ void SCSceneIdentityDryRun(void)
     if (pre) { SC38SnapBegin(pre, 0); pre->status = SC38_SNAP_NOTTAKEN; }
     // NV-03A.2: thong ke quy app (chi quan sat). Ham nay chi chay khi diagDryRun bat (SCSplitWindow) -> OFF khong doc/ghi gi them.
     SC38Attr *attr = (SC38Attr *)calloc(1, sizeof(SC38Attr));
-    c.attrRecv = [NSMutableArray arrayWithObjects:[NSNull null], [NSNull null], [NSNull null], nil];
     NSString *src1Bid = nil; // bundle nguon 1 da xac thuc (doi chieu sau, khong dung chon mau)
     @try
     {
+        // vong 2 (kiem chung muc 4): khoi tao trong @try de @finally luon giai phong
+        c.attrRecv = [NSMutableArray arrayWithObjects:[NSNull null], [NSNull null], [NSNull null], nil];
+        c.attrAbsent = [NSMutableArray arrayWithObjects:[NSNull null], [NSNull null], [NSNull null], nil];
         id manager = SCGetObj(objc_getClass("SBSceneManagerCoordinator"), @"mainDisplaySceneManager", c);
         id ctrl = SCGetObj(objc_getClass("SBApplicationController"), @"sharedInstance", c);
         NSArray *all = SCGetObj(ctrl, @"allApplications", c);
@@ -1620,17 +1704,18 @@ void SCSceneIdentityDryRun(void)
             // NV-03A.2: quan sat (muc 3.5, 3.6, 9.3, 9.4) - toi da 7 dong, KHONG anh huong quyet dinh goi
             if (pre && attr)
             {
-                [c.lines addObject:[NSString stringWithFormat:@"  A.2 anh truoc: da xet %d/%d%s; LIVE %d (truoc loi dau %d, sau loi dau %d), NIL %d, CHUA XAC MINH %d, KHONG DOC %d",
+                [c.lines addObject:[NSString stringWithFormat:@"  A.2 anh truoc: da xet %d/%d%s; LIVE %d (vao quyet dinh A.1 %d, bang chung %d), NIL %d, CHUA XAC MINH %d, KHONG DOC %d",
                                     pre->visited, pre->total, pre->scanAborted ? " (DUNG GIUA CHUNG)" : "", pre->nLive, pre->n, pre->nx,
                                     pre->nNil, pre->nUnverified, pre->nUnread]];
-                static const char *stepNames[SC38_AS_N] = {"qua", "THIEU", "sai chu ky", "sai receiver", "nil", "sai ket qua", "ngoai le", "bo qua/ngan sach"};
+                static const char *stepNames[SC38_AS_N] = {"qua", "THIEU", "sai chu ky", "sai receiver", "nil", "sai ket qua", "ngoai le", "bo qua/ngan sach", "mau thuan/forward"};
                 for (int k = 0; k < 3; k++)
                 {
                     NSMutableString *cnt = [NSMutableString string];
                     for (int o = 0; o < SC38_AS_N; o++) if (attr->step[k][o]) [cnt appendFormat:@"%s%s %d", cnt.length ? ", " : "", stepNames[o], attr->step[k][o]];
-                    id recv = c.attrRecv[k];
-                    [c.lines addObject:[NSString stringWithFormat:@"  A.2 quy app buoc %d: %@; %@", k + 1,
-                                        [recv isKindOfClass:[NSString class]] ? recv : @"khong quan sat duoc", cnt.length ? cnt : @"chua toi"]];
+                    id recv = c.attrRecv[k], absent = c.attrAbsent[k];
+                    [c.lines addObject:[NSString stringWithFormat:@"  A.2 quy app buoc %d: %@; %@%@", k + 1,
+                                        [recv isKindOfClass:[NSString class]] ? recv : @"khong quan sat duoc", cnt.length ? cnt : @"chua toi",
+                                        [absent isKindOfClass:[NSString class]] ? [NSString stringWithFormat:@"; THIEU tren lop %@", absent] : @""]];
                 }
                 [c.lines addObject:[NSString stringWithFormat:@"  A.2 kiem cheo LIVE: khop %d, LECH %d, khong doc %d; NIL: quy duoc %d, khong quy %d",
                                     attr->liveMatch, attr->liveMismatch, attr->liveUnread, attr->nilAttr, attr->nilUnattr]];
@@ -1694,7 +1779,7 @@ void SCSceneIdentityDryRun(void)
                         (flags & SC38F_UNCLEAR) ? "co mau KHONG RO; " : "", (flags & SC38F_LECH) ? "co LECH; " : "",
                         (flags & SC38F_ANOMALY) ? "BAT THUONG; " : "", (flags & SC38F_STOPPED) ? "DA DUNG; " : "",
                         (flags & SC38F_TRUNC) ? "cat vi gioi han; " : "", (flags & SC38F_INCOMPLETE) ? "khoi dang do; " : "",
-                        info.calls, (long)c.ops, c.exhausted ? " (HET NGAN SACH)" : ""]];
+                        info.calls, (long)c.ops, c.exhausted ? [NSString stringWithFormat:@" (HET NGAN SACH, tu choi %ld)", (long)c.rejected].UTF8String : ""]];
     [c.lines addObject:@"  Ghi chu: ket luan A.1 can 2 khoi DU voi 2 app phia truoc KHAC nhau tren 2 cua so KHAC nhau. Khong suy ra goi YES / duong host an toan."];
 
     if (c.skips.count)

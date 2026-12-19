@@ -259,6 +259,11 @@ Bản này **chỉ quan sát**: khoá chia đôi giữ nguyên, bong bóng vẫn
 
 **Dừng ngay** nếu thấy một trong các dấu hiệu sau: khoá chia đôi hoạt động sai; "LOP PHU KHONG AN TOAN"; CarPlay bị che, đơ hoặc mất tương tác; respring hoặc crash; không khôi phục được.
 
+**Khi Claude đọc log:**
+- Có **BẤT THƯỜNG**, kể cả kèm SAI: dừng, không làm thêm lượt.
+- Thời gian đo **trên 100 ms** (dòng `SC-038 do kho: ... ms`): tạm dừng, kiểm log trước khi làm gì tiếp.
+- Chỉ **1 lượt** sau cổng 2.
+
 Trong log, khối `SC-038 DO KHO (NV-03A.2)` có các dòng `A.2 ...`:
 - số phần tử đã xét, theo trạng thái;
 - 3 bước quy app;
