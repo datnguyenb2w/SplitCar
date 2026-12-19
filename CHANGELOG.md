@@ -916,3 +916,100 @@ Quy chế 2.0 được chủ dự án phê duyệt và có hiệu lực từ 14/
   - Head `7ceac0f`: "Build SplitCar" 50068130574 và "Build Probe" 50068130731 đều thành công, sau khi repo chuyển sang công khai và chạy lại.
   - Commit sửa R1 có chạm `build-probe.yml`, nên cả hai workflow tự chạy tại Head mới.
   - **Thử trên xe:** không áp dụng.
+
+### 0.2.5-12: NV-03A.2, quan sát scene `clientProcess` = nil (Claude, 19/12/2026)
+
+**Căn cứ:**
+- Cổng 1 do anh Đạt duyệt lúc khoảng 12:00 ngày 19/12/2026 (Issue #14, issuecomment-7861179837), theo hồ sơ bản 2.1.
+- Codex phản biện hai vòng: 7860340682 và 7860730296.
+- Quy chế 2.1: Claude là Developer, Codex là Reviewer.
+
+**Sửa gì** (chỉ trong đường đo khô, chạy khi `diagDryRun` bật):
+- **Duyệt tiếp sau lỗi phần tử** (P1-3, mục 9.1):
+  - `SC38TakeSnap` đi tiếp các phần tử còn lại trong ngân sách thay vì dừng ở lỗi đầu.
+  - `el[]` vẫn chỉ gồm phần tử trước lỗi đầu. Vì vậy `SC38SnapLive`, `SC38SnapHasApp`, `SC38SnapComplete`, cách chọn mẫu và 228 kỳ vọng của A.1 **không đổi**.
+  - LIVE đọc được sau lỗi đầu ghi vào vùng `xb[]`. Vùng này chỉ dùng cho thống kê và cho `SC38SnapPostLive` (chốt dừng ở ảnh sau, R3a). Nó không bao giờ cho NO.
+  - Hết ngân sách hoặc gặp ngoại lệ thì dừng đọc (`scanAborted`), không suy ra vắng mặt.
+- **Bốn trạng thái phần tử** (mục 3.1): UNREAD, NIL, UNVERIFIED, LIVE. Client khác nil nhưng thiếu trường được xếp UNVERIFIED, không rơi sang NIL. NIL không có PID và không là bằng chứng sống.
+- **Chuỗi quy app chỉ để quan sát** (mục 3.2): `FBScene.definition` → `FBSSceneDefinition.clientIdentity` → `FBSSceneClientIdentity.bundleIdentifier`.
+  - Mỗi bước kiểm lớp của receiver thật, `class_getInstanceMethod` (có kế thừa), chữ ký `@@:` và lớp của kết quả.
+  - Phân biệt: THIẾU (đúng lớp, không có method, không forward); sai chữ ký; sai receiver; nil; sai kết quả; ngoại lệ; ngân sách.
+  - Chỉ chạy khi còn hơn nửa ngân sách đọc, để ưu tiên an toàn.
+  - Chạy trên mọi NIL (thống kê nhóm) và mọi LIVE (kiểm chéo với `clientProcess`).
+  - Kết quả **không** dùng cho bất kỳ quyết định nào.
+- **Kết luận quan sát** (mục 9.3): DỪNG HƯỚNG nếu có LIVE lệch hoặc xác nhận thiếu getter; ĐỦ CĂN CỨ TRÌNH A.3 nếu duyệt hết tập, có đủ chuỗi, ít nhất 1 LIVE khớp và ít nhất 1 NIL quy được; còn lại là THIẾU DỮ LIỆU.
+- **Nhóm NIL** (mục 9.4): trùng front → trùng nguồn 1 → trùng mẫu âm → trùng mẫu khác → `com.apple.*` → khác. Mỗi NIL vào đúng một nhóm; thiếu mốc thì ghi "không áp dụng". Không ghi bundle.
+- **Log:** thêm 7 dòng `A.2` trong khối đo khô, cùng bundle nguồn 1 đã xác thực (chỉ để đối chiếu sau). Toàn khối lọc qua SC-036 trước cả hai kênh. Metadata đích danh nằm trong khối đo khô, nên OFF thì không đọc, không ghi thêm gì. `SCDumpSceneSelectors` của nền không đổi.
+
+**Không đổi:**
+- createPrimaryIfRequired NO;
+- khoá chia đôi, `gOverlayUnsafe`, `gUnresolvedEssential`, fail-closed, crash guard, safeMode, theo dõi cuộc gọi;
+- `SCConnLogic`, hook, Makefile, filter, workflow;
+- trần 3.000 lượt đọc, 400 app, 200 scene, 4 lần gọi, 1 lần đo mỗi cửa sổ;
+- tiêu chí ĐỦ/SAI/BẤT THƯỜNG.
+
+**Test:**
+- 282/282 với cc, c++, clang và clang++; ASan và UBSan với gcc và g++.
+- Thêm 54 ca:
+  - đảo thứ tự lỗi/LIVE, kể cả lỗi ở phần tử cuối;
+  - 4 trạng thái;
+  - vùng bổ sung;
+  - 200/201 phần tử;
+  - duyệt hết và dừng giữa chừng;
+  - các kết quả của chuỗi quy app;
+  - kết luận quan sát;
+  - nhóm và "không áp dụng";
+  - luồng thật mục 9.2 (ảnh sau có NIL kèm LIVE âm, theo 2 thứ tự, có và không có LỆCH);
+  - NIL→LIVE và LIVE→NIL.
+- Vòng lặp ObjC được mô phỏng bằng các hàm C trong test. Lớp và ABI thật chỉ có bằng chứng khi thử trên máy.
+
+**Kiểm tra độ nhạy:** 130/131. Đột biến còn lọt là đột biến tương đương đã biết từ A.1 (cờ BẤT THƯỜNG độc lập).
+
+**Thử trên xe:** chưa thử, cần cổng 2.
+
+#### 0.2.5-12, vòng 1: sửa R1–R5 theo review 6421752881 của Codex (Claude, 19/12/2026)
+- **R1 (giữ bằng chứng LIVE khi có ngoại lệ):**
+  - Mỗi phần tử có `@try` riêng. Ngoại lệ ở một phần tử chỉ làm phần tử đó thành lỗi (`SC38SnapElemThrew`); vòng vẫn duyệt tiếp. Ngoại lệ khi duyệt cả tập thì dừng đọc (`SC38SnapAbort`).
+  - **Mọi** LIVE đã xác thực được ghi **ngay** vào `xb[]` (`SC38SnapEvidenceLive`), trước khi đọc settings hay trạng thái hiển thị. Mỗi phần tử chỉ được đếm một lần.
+  - `el[]` vẫn chỉ gồm phần tử trước lỗi đầu, nên quyết định của A.1 không đổi.
+- **R2 (ngân sách):**
+  - Chuỗi quy app chỉ chạy khi `SC38ObsAllowed` thoả: số lượt đã đọc + dự trữ xấu nhất của phần an toàn + 6 ≤ 3.000.
+  - Dự trữ gồm: phần còn lại của ảnh trước; chi phí cố định; chọn mẫu (400 app × 4, cộng danh sách chạy); và, nếu ảnh trước còn có thể trọn, 4 lần gọi, mỗi lần kèm một ảnh sau đầy đủ.
+  - Các hằng số là cận trên, lớn hơn mức đọc thực tế trong mã.
+  - `SCSigOK` không tính lượt bị từ chối vì chạm trần vào bộ đếm thực đọc; số lượt từ chối được ghi riêng.
+- **R3 (chốt trước khi gọi getter):** `SC38AttrGate` đòi đủ ba điều kiện: receiver đáp ứng, có method, và encoding đúng **nguyên văn** `@16@0:8`.
+  - Có method nhưng receiver không đáp ứng, hoặc đáp ứng (forward) mà không có method: MÂU THUẪN, không gọi, không kết luận thiếu.
+  - THIẾU chỉ khi không có method **và** không đáp ứng.
+- **R4 (độ phủ):**
+  - Mã thật và test dùng chung các hàm quyết định: `SC38SnapElem`, `SC38SnapElemThrew`, `SC38SnapAbort`, `SC38AttrGate`, `SC38ObsAllowed`.
+  - Thêm đối chứng của Codex: ném trước `PutEx` và NIL đứng trước. Cả hai đều giữ YES.
+  - Thêm luồng thật: ảnh sau của mẫu FRONT và mẫu OTHER, 2 thứ tự, có và không có LỆCH.
+  - Thêm bảng 5 ca cho `SC38AttrGate`, bất biến ngân sách và biên chính xác.
+  - **Giới hạn:** các dòng ObjC (gọi hàm, `@try`, gán `negSeenLive`) vẫn chỉ được kiểm khi biên dịch và khi thử trên máy.
+- **R5 (log và hướng dẫn):**
+  - Khi `diagDryRun` bật, khối metadata nền dùng 90 dòng, để 10 dòng cho A.2 (thực tế dùng 8). Khi tắt, giữ nguyên 100 dòng.
+  - Ghi riêng lớp nơi xác nhận THIẾU, tức lớp gây DỪNG.
+  - Khởi tạo `attrRecv` và `attrAbsent` nằm trong `@try`.
+  - HUONG-DAN thêm: dừng khi BẤT THƯỜNG (kể cả kèm SAI); trên 100 ms thì tạm dừng kiểm log; 1 lượt.
+- **Test:** 322/322 với cc, c++, clang và clang++; ASan và UBSan với gcc và g++. **Kiểm tra độ nhạy:** 144/145; đột biến còn lọt là đột biến tương đương đã biết từ A.1.
+
+#### 0.2.5-12, sửa tập trung R2 theo quyết định của anh Đạt (Claude, 19/12/2026)
+- **Căn cứ:**
+  - review 6422028512 của Codex (vòng 2, vòng cuối);
+  - tờ trình 7862298743;
+  - quyết định "Sửa tối thiểu" của anh Đạt, khoảng 13:25 (PR #15, issuecomment-7863505706).
+  - Không mở vòng 3.
+- **R2:** mỗi ảnh sau đọc lại `allScenes` và có thể tới 200 phần tử. Vì vậy, khi ảnh trước còn có thể trọn, không có ngân sách nào chứng minh được là dư.
+  - `SC38ObsAllowed` giờ **chỉ** cho phép khi ảnh trước đã có lỗi đầu. Khi đó ứng viên không thể được gọi, nên không có ảnh sau.
+  - Dự trữ = phần còn lại của ảnh trước + chi phí cố định + chọn mẫu.
+- **Điều chỉnh kỳ vọng test (AGENTS.md 4.1):**
+  - Ca "6 scene, ảnh còn có thể trọn": cũ là cho phép quan sát; mới là **không**.
+  - Lý do: cận của ảnh sau không chứng minh được.
+  - Ảnh hưởng: LIVE nằm trước NIL đầu không được kiểm chéo; nếu không có LIVE sau NIL thì kết luận THIẾU DỮ LIỆU.
+  - Ý kiến Reviewer: Codex nêu đây là ví dụ sửa tối thiểu.
+  - Quyết định: anh Đạt duyệt như trên.
+- **Thêm cùng lần sửa:**
+  - test so hai đường bật/tắt thống kê trên chuỗi kích thước ảnh sau biến thiên, gồm phản ví dụ 6 → 200/200/165 của Codex: không tiêu ngân sách an toàn, LIVE cuối vẫn đọc được trong trần;
+  - mã ngoại lệ phần tử trung tính `SC38_EL_THREW` ("ngoai le / khong doc duoc"), không còn ghi "getter thieu/sai ABI";
+  - đối chứng R4 thêm LỆCH trên chính mẫu có ảnh sau (FRONT/OTHER), giữ nguyên ca LỆCH trên OTHER.
+- **Test:** 333/333 với cc, c++, clang và clang++; ASan và UBSan với gcc và g++. **Kiểm tra độ nhạy:** 145/146; đột biến còn lọt là đột biến tương đương đã biết.
