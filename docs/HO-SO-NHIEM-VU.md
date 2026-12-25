@@ -1,3 +1,5 @@
+> **Không còn dùng từ AGENTS.md 3.0.** Giữ lại để đọc hồ sơ cũ. Nhiệm vụ mới chỉ cần mô tả PR.
+
 # Mẫu hồ sơ nhiệm vụ SplitCar (Quy chế 2.1, AGENTS.md mục 6.1)
 
 **Phiên bản mẫu:** `yaml_phien_ban: 2` (Quy chế 2.1). Hồ sơ đã lập theo mẫu 2.0 (`yaml_phien_ban: 1`) **giữ nguyên, không sửa lại**. Ánh xạ khoá cũ sang mới:
