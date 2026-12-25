@@ -14,6 +14,7 @@ int main(void)
     CHECK(!SCTrialIdentityOK("sceneIX:com.a-default", "com.a"), "sai tien to cung do dai");
     CHECK(!SCTrialIdentityOK("sceneID:com.b-default", "com.a"), "app khac cung do dai");
     CHECK(!SCTrialIdentityOK("sceneID:com.a-defaulx", "com.a"), "sai hau to cung do dai");
+    CHECK(!SCTrialIdentityOK("sceneID:com.a-default-2", "com.a"), "thua duoi sau hau to");
     CHECK(!SCTrialIdentityOK("sceneID:-default", ""), "bundle rong");
     CHECK(!SCTrialIdentityOK(0, "com.a") && !SCTrialIdentityOK("x", 0), "nil");
     CHECK(SCTrialEncodingOK("@36@0:8@16B24@28"), "encoding da do");

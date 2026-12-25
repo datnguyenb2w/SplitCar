@@ -931,6 +931,6 @@ Quy chế 2.0 được chủ dự án phê duyệt và có hiệu lực từ 14/
 - **Hook FBScene:** lấy bundle qua `clientProcess` (có trên iOS 16.7.10), và bỏ qua hoàn toàn khi không có app nào trên xe.
 - Bốn mốc log khi đưa app lên xe, ghi xong ra file (chờ tối đa 50 ms mỗi mốc) để crash không làm mất dòng cuối.
 
-**Test:** `trial_logic_test` 16/16; `conn_model` 85/85; `sc038_core_test` 228/228. Phần Objective-C và hành vi iOS chỉ biết khi thử trên máy.
+**Test:** `trial_logic_test` 17/17, bắt được 11/11 lỗi cài thử; `conn_model` 85/85; `sc038_core_test` 228/228. Phần Objective-C và hành vi iOS chỉ biết khi thử trên máy.
 
 **Thử trên xe:** chưa thử.
