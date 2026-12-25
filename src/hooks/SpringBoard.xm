@@ -457,7 +457,7 @@ static void SCInstallLockHook(void)
           SCHookEnabled(kSCHookKeepAlive), SCHookEnabled(kSCHookRotationGuard), SCHookEnabled(kSCHookPlaceholder), SCHookEnabled(kSCHookCallMinimize));
 
     // CallKit chi nap trong SpringBoard (SC-016), khong lien ket vao moi app
-    if (SCHookEnabled(kSCHookCallMinimize))
+    if (SCHookEnabled(kSCHookCallMinimize) || SCTrialSplitEnabled())
         dlopen("/System/Library/Frameworks/CallKit.framework/CallKit", RTLD_LAZY);
 
     SCLog(@"Che do thu chia doi (trialSplit) = %d", SCTrialSplitEnabled());

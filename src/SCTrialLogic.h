@@ -26,5 +26,8 @@ static inline int SCTrialSlotAllowed(int trial, int otherPresent)
     return !trial || (otherPresent ? 1 : 0) < SC_TRIAL_MAX_SLOTS;
 }
 
+// Phai theo doi va nhuong cuoc goi khong. Che do thu: luon CO, bat ke cong tac da luu (NV04-R1).
+static inline int SCTrialGuardCalls(int trial, int hookOn) { return trial || hookOn; }
+
 // Het gio (hoac dong ho loi: am / NaN) -> thu nho.
 static inline int SCTrialExpired(double elapsed) { return !(elapsed >= 0 && elapsed < SC_TRIAL_LIMIT_SEC); }

@@ -931,6 +931,11 @@ Quy chế 2.0 được chủ dự án phê duyệt và có hiệu lực từ 14/
 - **Hook FBScene:** lấy bundle qua `clientProcess` (có trên iOS 16.7.10), và bỏ qua hoàn toàn khi không có app nào trên xe.
 - Bốn mốc log khi đưa app lên xe, ghi xong ra file (chờ tối đa 50 ms mỗi mốc) để crash không làm mất dòng cuối.
 
-**Test:** `trial_logic_test` 17/17, bắt được 11/11 lỗi cài thử; `conn_model` 85/85; `sc038_core_test` 228/228. Phần Objective-C và hành vi iOS chỉ biết khi thử trên máy.
+**Test:** `trial_logic_test` 19/19; `conn_model` 85/85; `sc038_core_test` 228/228. Phần Objective-C và hành vi iOS chỉ biết khi thử trên máy.
+
+**Sửa theo Codex (review 6503770998, 25/12/2026):**
+- **NV04-R1:** chế độ thử luôn theo dõi và nhường cuộc gọi, kể cả khi `hookCallMinimize` đã lưu là NO. Không đăng ký được bộ theo dõi thì khoá mở. Mỗi 5 giây kiểm lại; có cuộc gọi hoặc không rõ trạng thái thì thu nhỏ. Không đổi cài đặt đã lưu.
+- **NV04-R2:** hai khối chạy sau khi app khởi động tự bắt ngoại lệ, báo lỗi và dọn đúng ô đó. `launchCompleted` chỉ đặt khi mọi bước xong.
+- Thêm: PID lần kiểm thứ hai phải trùng lần đầu, để loại trường hợp app khởi động lại giữa chừng.
 
 **Thử trên xe:** chưa thử.

@@ -21,6 +21,8 @@ int main(void)
     CHECK(!SCTrialEncodingOK("@32@0:8@16c24@24") && !SCTrialEncodingOK("@@:@B@") && !SCTrialEncodingOK(0), "encoding khac");
     CHECK(SCTrialSlotAllowed(1, 0) && !SCTrialSlotAllowed(1, 1), "ban 1: mot app");
     CHECK(SCTrialSlotAllowed(0, 1), "ngoai che do thu: khong doi hanh vi");
+    CHECK(SCTrialGuardCalls(1, 0) && SCTrialGuardCalls(1, 1), "che do thu luon nhuong cuoc goi");
+    CHECK(SCTrialGuardCalls(0, 1) && !SCTrialGuardCalls(0, 0), "ngoai che do thu: theo cong tac nhu cu");
     CHECK(!SCTrialExpired(0) && !SCTrialExpired(599.9) && SCTrialExpired(600) && SCTrialExpired(1e9), "gioi han 10 phut");
     CHECK(SCTrialExpired(-1) && SCTrialExpired(NAN), "dong ho loi -> thu nho");
     printf("trial_logic_test: %d/%d dat\n", ok, n);

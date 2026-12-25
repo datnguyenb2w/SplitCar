@@ -499,9 +499,12 @@ static void SCLogSteps(NSUInteger wid, const char *what, const SCStep *steps, in
 
 #pragma mark - SC-016: tu thu nho khi co cuoc goi
 
+// NV04-R1 (Codex): che do thu LUON phai nhuong cuoc goi, ke ca khi hookCallMinimize da luu la NO.
+static BOOL SCCallGuardOn(void) { return SCTrialGuardCalls(SCTrialSplitEnabled(), SCHookEnabled(kSCHookCallMinimize)); }
+
 - (void)setupCallObserver
 {
-    if (!SCHookEnabled(kSCHookCallMinimize)) return;
+    if (!SCCallGuardOn()) return;
     Class c = objc_getClass("CXCallObserver");
     if (!c) { SCLog(@"[cuoc goi] khong co CXCallObserver -> khong tu thu nho duoc"); return; }
     @try
@@ -517,7 +520,7 @@ static void SCLogSteps(NSUInteger wid, const char *what, const SCStep *steps, in
 // hoac chu du an da tat tinh nang nay (hookCallMinimize = NO).
 - (BOOL)hasActiveCall
 {
-    if (!SCHookEnabled(kSCHookCallMinimize)) return NO;
+    if (!SCCallGuardOn()) return NO;
     if (!self.callObserver) return YES;
     @try
     {
@@ -548,7 +551,7 @@ static void SCLogSteps(NSUInteger wid, const char *what, const SCStep *steps, in
     NSString *hostProblem = SCCoreAPIProblem();
     if (hostProblem)
         self.blockedReason = [NSString stringWithFormat:@"API iOS khong khop: %@", hostProblem];
-    else if (SCHookEnabled(kSCHookCallMinimize) && !self.callObserver)
+    else if (SCCallGuardOn() && !self.callObserver)
         self.blockedReason = @"khong theo doi duoc cuoc goi (CallKit)";
 
     if (self.blockedReason)
@@ -557,7 +560,7 @@ static void SCLogSteps(NSUInteger wid, const char *what, const SCStep *steps, in
         self.bubble.backgroundColor = [UIColor colorWithRed:0.75 green:0.12 blue:0.12 alpha:0.95];
         [self.bubble setImage:[UIImage systemImageNamed:@"exclamationmark.triangle.fill" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:22]] forState:UIControlStateNormal];
     }
-    else if (!SCHookEnabled(kSCHookCallMinimize))
+    else if (!SCCallGuardOn())
         SCLog(@"[cuoc goi] CANH BAO: chu du an da tat hookCallMinimize -> SplitCar khong tu thu nho khi co cuoc goi");
 }
 
@@ -753,8 +756,10 @@ static void SCLogSteps(NSUInteger wid, const char *what, const SCStep *steps, in
         if (!s || !s.expanded || s.trialTimer != t) { [t invalidate]; return; }
         NSString *now = SCExternalCarState();
         if (![now isEqualToString:last]) { SCLog(@"[thu] thiet bi CarPlay ngoai: %@ -> %@", last, now); last = now; }
-        if (!SCTrialExpired([NSProcessInfo processInfo].systemUptime - began)) return;
-        SCLog(@"[thu] het gio -> tu thu nho");
+        // NV04-R1: kiem lai moi nhip; co cuoc goi, mat bo theo doi hoac khong ro -> thu nho
+        BOOL call = [s hasActiveCall];
+        if (!call && !SCTrialExpired([NSProcessInfo processInfo].systemUptime - began)) return;
+        SCLog(@"[thu] %@ -> tu thu nho", call ? @"co cuoc goi hoac khong ro trang thai" : @"het gio");
         @try { [s minimize]; } @catch (NSException *e) { SCLog(@"[thu] thu nho loi: %@", e.name); }
     }];
     [[NSRunLoop mainRunLoop] addTimer:self.trialTimer forMode:NSRunLoopCommonModes];

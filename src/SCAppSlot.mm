@@ -17,6 +17,7 @@
 @property (nonatomic) BOOL tornDown;
 @property (nonatomic) BOOL addedToHostedSet;
 @property (nonatomic) BOOL launchCompleted;
+@property (nonatomic) long long startPid; // NV-04: PID luc bat dau (chi che do thu)
 @property (nonatomic, copy) NSString *deathReason;
 @end
 
@@ -45,7 +46,8 @@
 
     // NV-04 (SC-037): che do Live voi app CHUA chay co the lam SpringBoard crash. Ban thu chi nhan app
     // da co tien trinh; khong tu khoi dong app.
-    if (SCTrialSplitEnabled() && !SCRunningPidOfApp(self.application))
+    self.startPid = SCTrialSplitEnabled() ? SCRunningPidOfApp(self.application) : 0;
+    if (SCTrialSplitEnabled() && !self.startPid)
         [NSException raise:@"SplitCarAppNotRunning" format:@"hãy mở app trên iPhone trước, về màn hình chính rồi chọn lại"];
 
     SCLog(@"[slot] tao o cho %@", self.bundleID);
@@ -152,7 +154,7 @@
     SCExpect(self.appViewController, @"SBAppViewController");
 
     // NV-04 (SC-037): kiem lai NGAY truoc khi vao Live
-    if (SCTrialSplitEnabled() && !SCRunningPidOfApp(self.application))
+    if (SCTrialSplitEnabled() && SCRunningPidOfApp(self.application) != self.startPid)
         [NSException raise:@"SplitCarAppNotRunning" format:@"app vừa bị tắt, hãy mở lại trên iPhone"];
     ((void (*)(id, SEL, BOOL))objc_msgSend)(self.appViewController, NSSelectorFromString(@"setIgnoresOcclusions:"), NO);
     setIvar(self.appViewController, @"_currentMode", @(2));
@@ -166,29 +168,29 @@
     __weak id weakTransaction = sceneUpdateTransaction;
     // SC-024 (sua theo Bo): chua xac minh kieu tham so cua completion, nen block KHONG khai bao
     // tham so va khong doc ket qua. Goi block voi tham so thua la an toan ABI tren arm64.
+    // NV04-R2 (Codex): moi khoi chay ngoai @try cua setApp phai tu bat ngoai le, khong de thoat ra SpringBoard.
     void (^completion)(void) = ^{
-        SCLog(@"[slot] %@: scene transaction xong", appIdentifier);
-        id strongTransaction = weakTransaction;
-        if (strongTransaction) [transactions removeObject:strongTransaction];
+        @try
+        {
+            SCLog(@"[slot] %@: scene transaction xong", appIdentifier);
+            id strongTransaction = weakTransaction;
+            if (strongTransaction) [transactions removeObject:strongTransaction];
+            SCAppSlot *slot = weakSelf;
+            if (!slot || slot.tornDown) return;
 
-        id appProcess = nil;
-        @try { appProcess = objcInvoke(getIvar(strongTransaction, @"_processLaunchTransaction"), @"process"); } @catch (NSException *e) {}
-        void (^afterLaunch)(void) = ^{
-            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.8 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-                SCAppSlot *s = weakSelf;
-                if (!s || s.tornDown) return;
-                s.launchCompleted = YES;
-                SCLog(@"[slot] %@: app da khoi dong, scene=%@", s.bundleID, objcInvoke([s sceneHandle], @"sceneIfExists") ? @"co" : @"KHONG CO");
-                [s removeLoadingView];
-                [s attachSceneMonitorWithLayoutManager:sceneLayoutManager];
-                [s startLivenessTimer];
-                [s layoutInFrame:s.lastFrame force:YES];
-            });
-        };
-        if (appProcess && [appProcess respondsToSelector:NSSelectorFromString(@"_executeBlockAfterLaunchCompletes:")])
-            objcInvokeV_1(appProcess, @"_executeBlockAfterLaunchCompletes:", afterLaunch);
-        else
-            afterLaunch();
+            id appProcess = nil;
+            @try { appProcess = objcInvoke(getIvar(strongTransaction, @"_processLaunchTransaction"), @"process"); } @catch (NSException *e) {}
+            void (^afterLaunch)(void) = ^{
+                dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.8 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                    [weakSelf finishLaunchWithLayoutManager:sceneLayoutManager];
+                });
+            };
+            if (appProcess && [appProcess respondsToSelector:NSSelectorFromString(@"_executeBlockAfterLaunchCompletes:")])
+                objcInvokeV_1(appProcess, @"_executeBlockAfterLaunchCompletes:", afterLaunch);
+            else
+                afterLaunch();
+        }
+        @catch (NSException *e) { [weakSelf failLaunch:e.name]; }
     };
     objcInvokeV_1(sceneUpdateTransaction, @"setCompletionBlock:", completion);
 
@@ -212,6 +214,42 @@
 
     if (SCHookEnabled(kSCHookPlaceholder))
         [self drawPlaceholderOnMainScreenCounterpart];
+}
+
+#pragma mark - NV04-R2: hoan tat khoi dong (chay tu main queue, khong duoc nem ra ngoai)
+
+- (void)finishLaunchWithLayoutManager:(id)sceneLayoutManager
+{
+    if (self.tornDown || self.reportedDeath) return;
+    @try
+    {
+        NSString *sceneState = @"khong doc duoc"; // chi de ghi log
+        @try
+        {
+            id handle = [self sceneHandle];
+            if ([handle respondsToSelector:NSSelectorFromString(@"sceneIfExists")])
+                sceneState = objcInvoke(handle, @"sceneIfExists") ? @"co" : @"KHONG CO";
+        }
+        @catch (NSException *e) {}
+        SCLog(@"[slot] %@: app da khoi dong, scene=%@", self.bundleID, sceneState);
+        [self removeLoadingView];
+        [self attachSceneMonitorWithLayoutManager:sceneLayoutManager];
+        [self startLivenessTimer];
+        [self layoutInFrame:self.lastFrame force:YES];
+        self.launchCompleted = YES; // chi khi moi buoc tren da xong
+    }
+    @catch (NSException *e) { [self failLaunch:e.name]; }
+}
+
+// Bao loi va de cua so don DUNG o nay (reportDeath tu chuyen ve main queue, bo qua neu da teardown)
+- (void)failLaunch:(NSString *)name
+{
+    SCLog(@"[slot] %@: loi khi hoan tat khoi dong: %@", self.bundleID, name);
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (self.tornDown) return;
+        if (!self.deathReason) self.deathReason = @"không hiển thị được";
+        [self reportDeath];
+    });
 }
 
 #pragma mark - Phat hien app bi tat (SC-020, SC-027)
