@@ -916,3 +916,21 @@ Quy chế 2.0 được chủ dự án phê duyệt và có hiệu lực từ 14/
   - Head `7ceac0f`: "Build SplitCar" 50068130574 và "Build Probe" 50068130731 đều thành công, sau khi repo chuyển sang công khai và chạy lại.
   - Commit sửa R1 có chạm `build-probe.yml`, nên cả hai workflow tự chạy tại Head mới.
   - **Thử trên xe:** không áp dụng.
+
+## 0.3.0-1 • NV-04 bản 1 • Chia đôi thật với một app, sau công tắc thử (Claude, 25/12/2026)
+
+**Căn cứ:** anh Đạt đồng ý ngày 25/12/2026: bỏ lượt thử A.2 (0.2.5-12), chuyển thẳng sang NV-04; Codex rà một vòng mỗi bản, chỉ chặn lỗi crash, che CarPlay hoặc mất cuộc gọi. Nền: main `5d3eccb`. PR #15 để nguyên.
+
+**Sửa gì:**
+- **Công tắc `trialSplit`, mặc định tắt**, chỉ nhận Boolean YES. Tắt thì khoá chia đôi như cũ.
+- **SC-038:** khi công tắc bật, dùng `sceneIdentityForApplication:createPrimaryIfRequired:sceneSessionRole:` thay hàm không còn trên iOS 16. Luôn truyền NO. Encoding phải đúng nguyên văn số đã đo. Kết quả phải là `sceneID:<bundle>-default`, và scene handle phải thuộc đúng app; sai thì huỷ ô và báo lỗi trên xe.
+- **SC-037:** chỉ nhận app đã có tiến trình, kiểm hai lần, lần cuối ngay trước khi vào chế độ Live. Bản này không tự khởi động app.
+- **SC-026:** một phiên kết thúc bất thường là tự tắt `trialSplit`. Luật cũ (2 phiên thì bật `safeMode`) giữ nguyên.
+- **SC-039:** tự thu nhỏ sau 10 phút. Mỗi 5 giây đọc `AVExternalDevice` và ghi log khi đổi, để tìm tín hiệu rút cáp; chưa dùng để ra quyết định.
+- **Tối đa một app trên xe** trong bản này.
+- **Hook FBScene:** lấy bundle qua `clientProcess` (có trên iOS 16.7.10), và bỏ qua hoàn toàn khi không có app nào trên xe.
+- Bốn mốc log khi đưa app lên xe, ghi xong ra file (chờ tối đa 50 ms mỗi mốc) để crash không làm mất dòng cuối.
+
+**Test:** `trial_logic_test` 16/16; `conn_model` 85/85; `sc038_core_test` 228/228. Phần Objective-C và hành vi iOS chỉ biết khi thử trên máy.
+
+**Thử trên xe:** chưa thử.

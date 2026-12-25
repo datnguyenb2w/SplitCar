@@ -4,6 +4,7 @@
 #import <time.h>
 #import "SCBubbleGeometry.h"
 #import "SCDiag.h"
+#import "SCTrialLogic.h"
 #import <math.h>
 
 static SCSplitWindow *gShared = nil;
@@ -139,6 +140,17 @@ static NSArray<NSString *> *SCOtherCarPlayTweaks(void)
     return found.array;
 }
 
+// NV-04: CHI DOC. iOS con bao thiet bi CarPlay ngoai khong (de tim tin hieu rut cap, SC-039). Khong ra quyet dinh.
+static NSString *SCExternalCarState(void)
+{
+    static BOOL ok;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ ok = SCMethodMatches(@"AVExternalDevice", @"currentCarPlayExternalDevice", YES, @[@"@@:"], NULL); });
+    if (!ok) return @"khong doc duoc";
+    @try { return objcInvoke(objc_getClass("AVExternalDevice"), @"currentCarPlayExternalDevice") ? @"CO" : @"KHONG"; }
+    @catch (NSException *e) { return @"khong doc duoc"; }
+}
+
 typedef NS_ENUM(NSInteger, SCSide) { SCSideLeft = 0, SCSideRight = 1 };
 
 @interface SCSplitWindow () <SCAppPickerDelegate>
@@ -174,6 +186,7 @@ typedef NS_ENUM(NSInteger, SCSide) { SCSideLeft = 0, SCSideRight = 1 };
 @property (nonatomic) CGRect collapsedFrame; // 0.2.5-7.4: khung bong bong muc tieu, de kiem tra sau khi hien
 @property (nonatomic, strong) id callObserver;
 @property (nonatomic) BOOL warnedConflicts;
+@property (nonatomic, strong) NSTimer *trialTimer; // NV-04: gioi han thoi gian che do thu
 @property (nonatomic, copy) NSString *blockedReason; // SC-032/SC-035: khac nil -> khong cho mo chia doi
 @end
 
@@ -435,6 +448,7 @@ static void SCLogSteps(NSUInteger wid, const char *what, const SCStep *steps, in
     SCLog(@"[window] #%lu (%@) -> BAT DAU teardown", (unsigned long)w.windowID, reason);
     SCDiagWindowEnded(w.windowID, "teardown"); // NV-02 (B1): dung lay mau truoc khi an/go
 
+    [w stopTrialTimer];
     BOOL wasExpanded = w.expanded;
     SCStep steps[5] = {
         {"picker", 0, SCStepVerified}, {"slot trai", 1, SCStepSkipped}, {"slot phai", 1, SCStepSkipped},
@@ -459,6 +473,7 @@ static void SCLogSteps(NSUInteger wid, const char *what, const SCStep *steps, in
 
 - (void)dealloc
 {
+    [_trialTimer invalidate];
     SCLog(@"[window] #%lu dealloc (chi chung minh SCSplitWindow da giai phong, khong phai toan bo UIKit)", (unsigned long)_windowID);
 }
 
@@ -721,6 +736,36 @@ static void SCLogSteps(NSUInteger wid, const char *what, const SCStep *steps, in
     });
 }
 
+#pragma mark - NV-04: gioi han thoi gian che do thu
+
+// Rut cap khong sinh tin hieu nao khi con cua so (NV-02) -> app co the chay ngam nhieu gio. Che do thu tu thu nho
+// sau 10 phut. Dong ho don dieu; timer giu tham chieu yeu, moi lan mo dung mot timer.
+- (void)startTrialTimer
+{
+    [self stopTrialTimer];
+    if (!SCTrialSplitEnabled()) return;
+    NSTimeInterval began = [NSProcessInfo processInfo].systemUptime;
+    __weak SCSplitWindow *weakSelf = self;
+    __block NSString *last = SCExternalCarState();
+    SCLog(@"[thu] bat dau dem gio, tu thu nho sau %.0f giay; thiet bi CarPlay ngoai: %@", SC_TRIAL_LIMIT_SEC, last);
+    self.trialTimer = [NSTimer timerWithTimeInterval:SC_TRIAL_TICK_SEC repeats:YES block:^(NSTimer *t) {
+        SCSplitWindow *s = weakSelf;
+        if (!s || !s.expanded || s.trialTimer != t) { [t invalidate]; return; }
+        NSString *now = SCExternalCarState();
+        if (![now isEqualToString:last]) { SCLog(@"[thu] thiet bi CarPlay ngoai: %@ -> %@", last, now); last = now; }
+        if (!SCTrialExpired([NSProcessInfo processInfo].systemUptime - began)) return;
+        SCLog(@"[thu] het gio -> tu thu nho");
+        @try { [s minimize]; } @catch (NSException *e) { SCLog(@"[thu] thu nho loi: %@", e.name); }
+    }];
+    [[NSRunLoop mainRunLoop] addTimer:self.trialTimer forMode:NSRunLoopCommonModes];
+}
+
+- (void)stopTrialTimer
+{
+    [self.trialTimer invalidate];
+    self.trialTimer = nil;
+}
+
 #pragma mark - Expand / minimize
 
 - (void)expand
@@ -752,6 +797,7 @@ static void SCLogSteps(NSUInteger wid, const char *what, const SCStep *steps, in
     SCLog(@"[window] mo chia doi");
     self.expanded = YES;
     SCSessionBegan();
+    [self startTrialTimer];
     self.bubble.hidden = YES;
     self.window.frame = self.fullFrame;
     self.rootView.hidden = NO;
@@ -798,6 +844,7 @@ static void SCLogSteps(NSUInteger wid, const char *what, const SCStep *steps, in
 - (BOOL)collapse
 {
     SCLog(@"[window] thu nho (key window: %d)", self.window.isKeyWindow);
+    [self stopTrialTimer];
     BOOL wasExpanded = self.expanded;
     SCStep steps[6] = {
         {"picker", 0, SCStepVerified}, {"slot trai", 1, SCStepSkipped}, {"slot phai", 1, SCStepSkipped},
@@ -927,6 +974,14 @@ static void SCLogSteps(NSUInteger wid, const char *what, const SCStep *steps, in
     {
         // Cung 1 app khong the chay 2 noi -> doi cho cho nhau
         [self swapSides];
+        return;
+    }
+
+    // NV-04 ban 1: toi da mot app tren xe. Khong doi cai dat da luu.
+    if (!SCTrialSlotAllowed(SCTrialSplitEnabled(), other != nil))
+    {
+        SCLog(@"[thu] ban 1 chi nhan mot app -> bo qua %@", bundleID);
+        [self showError:@"bản thử 1 chỉ chạy một app, hãy đổi app ở ô đang dùng"];
         return;
     }
 

@@ -300,3 +300,13 @@ void SCFileLogStart(void)
         dispatch_async(gQueue, ^{ @autoreleasepool { SCOpenOnQueue(header); } });
     });
 }
+
+// NV-04: cho cac dong da xep hang duoc ghi xong, toi da `ms` mili giay. Dung truoc buoc co the lam SpringBoard crash
+// de dong log cuoi khong mat. Het thoi gian thi di tiep, khong treo main thread.
+void SCFileLogFlush(int ms)
+{
+    if (!atomic_load_explicit(&gAccepting, memory_order_acquire)) return;
+    dispatch_semaphore_t done = dispatch_semaphore_create(0);
+    dispatch_async(gQueue, ^{ dispatch_semaphore_signal(done); });
+    dispatch_semaphore_wait(done, dispatch_time(DISPATCH_TIME_NOW, (int64_t)ms * NSEC_PER_MSEC));
+}

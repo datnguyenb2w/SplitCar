@@ -43,6 +43,11 @@
     self.application = objcInvoke_1(appController, @"applicationWithBundleIdentifier:", self.bundleID);
     SCExpect(self.application, @"SBApplication");
 
+    // NV-04 (SC-037): che do Live voi app CHUA chay co the lam SpringBoard crash. Ban thu chi nhan app
+    // da co tien trinh; khong tu khoi dong app.
+    if (SCTrialSplitEnabled() && !SCRunningPidOfApp(self.application))
+        [NSException raise:@"SplitCarAppNotRunning" format:@"hãy mở app trên iPhone trước, về màn hình chính rồi chọn lại"];
+
     SCLog(@"[slot] tao o cho %@", self.bundleID);
     // SC-034: bat dau canh TRUOC khi khoi tao. Gioi han: neu khoi tao treo DONG BO tren main thread
     // thi bo canh (cung chay tren main thread) khong chay duoc; truong hop do iOS watchdog se kill
@@ -119,7 +124,15 @@
     id mainScreenIdentity = objcInvoke(displaySceneManager, @"displayIdentity");
     SCExpect(mainScreenIdentity, @"FBSDisplayIdentity");
 
-    id sceneIdentity = ((id (*)(id, SEL, id, BOOL))objc_msgSend)(displaySceneManager, NSSelectorFromString(@"_sceneIdentityForApplication:createPrimaryIfRequired:"), self.application, YES);
+    id sceneIdentity = nil;
+    if (SCTrialSplitEnabled())
+    {
+        NSString *why = nil;
+        sceneIdentity = SCTrialSceneIdentity(displaySceneManager, self.application, appIdentifier, &why);
+        if (!sceneIdentity) [NSException raise:@"SplitCarSceneIdentity" format:@"%@", why];
+    }
+    else
+        sceneIdentity = ((id (*)(id, SEL, id, BOOL))objc_msgSend)(displaySceneManager, NSSelectorFromString(@"_sceneIdentityForApplication:createPrimaryIfRequired:"), self.application, YES);
     SCExpect(sceneIdentity, @"FBSSceneIdentity");
 
     id sceneHandleRequest = objcInvoke_3(objc_getClass("SBApplicationSceneHandleRequest"), @"defaultRequestForApplication:sceneIdentity:displayIdentity:", self.application, sceneIdentity, mainScreenIdentity);
@@ -127,6 +140,10 @@
 
     id sceneHandle = objcInvoke_1(displaySceneManager, @"fetchOrCreateApplicationSceneHandleForRequest:", sceneHandleRequest);
     SCExpect(sceneHandle, @"SBDeviceApplicationSceneHandle");
+    if (SCTrialSplitEnabled() && !SCTrialHandleMatches(sceneHandle, appIdentifier))
+        [NSException raise:@"SplitCarSceneHandle" format:@"scene không đúng app"];
+    SCLog(@"[slot] %@: buoc 1/4 co scene handle", appIdentifier);
+    if (SCTrialSplitEnabled()) SCFileLogFlush(50);
 
     id appSceneEntity = objcInvoke_1([objc_getClass("SBDeviceApplicationSceneEntity") alloc], @"initWithApplicationSceneHandle:", sceneHandle);
     SCExpect(appSceneEntity, @"SBDeviceApplicationSceneEntity");
@@ -134,6 +151,9 @@
     self.appViewController = objcInvoke_2([objc_getClass("SBAppViewController") alloc], @"initWithIdentifier:andApplicationSceneEntity:", appIdentifier, appSceneEntity);
     SCExpect(self.appViewController, @"SBAppViewController");
 
+    // NV-04 (SC-037): kiem lai NGAY truoc khi vao Live
+    if (SCTrialSplitEnabled() && !SCRunningPidOfApp(self.application))
+        [NSException raise:@"SplitCarAppNotRunning" format:@"app vừa bị tắt, hãy mở lại trên iPhone"];
     ((void (*)(id, SEL, BOOL))objc_msgSend)(self.appViewController, NSSelectorFromString(@"setIgnoresOcclusions:"), NO);
     setIvar(self.appViewController, @"_currentMode", @(2));
     objcInvokeV(getIvar(self.appViewController, @"_activationSettings"), @"clearActivationSettings");
@@ -173,7 +193,11 @@
     objcInvokeV_1(sceneUpdateTransaction, @"setCompletionBlock:", completion);
 
     [transactions addObject:sceneUpdateTransaction];
+    SCLog(@"[slot] %@: buoc 2/4 bat dau transaction", appIdentifier);
+    if (SCTrialSplitEnabled()) SCFileLogFlush(50);
     objcInvokeV(sceneUpdateTransaction, @"begin");
+    SCLog(@"[slot] %@: buoc 3/4 tao scene view", appIdentifier);
+    if (SCTrialSplitEnabled()) SCFileLogFlush(50);
     objcInvokeV(self.appViewController, @"_createSceneViewController"); // tra ve VC hoac void: goi kieu void, bo qua ket qua (an toan ABI)
 
     id animationFactory = objcInvoke(objc_getClass("SBApplicationSceneView"), @"defaultDisplayModeAnimationFactory");
@@ -183,6 +207,8 @@
     UIView *vcView = [self.appViewController view];
     vcView.backgroundColor = [UIColor clearColor];
     [self.containerView insertSubview:vcView atIndex:0];
+    SCLog(@"[slot] %@: buoc 4/4 da gan view len man hinh xe", appIdentifier);
+    if (SCTrialSplitEnabled()) SCFileLogFlush(50);
 
     if (SCHookEnabled(kSCHookPlaceholder))
         [self drawPlaceholderOnMainScreenCounterpart];
