@@ -8,5 +8,5 @@ Tweak cá nhân chia đôi màn hình CarPlay, chọn 2 ứng dụng tuỳ ý. i
 
 ## Quy trình phối hợp (chi tiết: [AGENTS.md](AGENTS.md))
 - **Claude**: viết và sửa code (đẩy lên nhánh `claude/...`), ghi CHANGELOG.
-- **ChatGPT**: chỉ kiểm tra / review. Muốn sửa code phải hỏi ý anh trước.
+- **Codex**: rà soát code, không push, không merge.
 - **Anh**: duyệt, merge, cài thử trên xe và báo kết quả (log `[SplitCar]`, file crash, ảnh chữ đỏ).
