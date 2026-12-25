@@ -33,6 +33,17 @@ BOOL SCHookEnabled(NSString *key)
     return YES; // mac dinh: tat ca BAT
 }
 
+BOOL SCTrialSplitEnabled(void)
+{
+    static BOOL on;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        id v = SCSafeMode() ? nil : [SCPrefs() objectForKey:kSCTrialSplit];
+        on = v && CFGetTypeID((__bridge CFTypeRef)v) == CFBooleanGetTypeID() && [v boolValue]; // chi Boolean that
+    });
+    return on;
+}
+
 // SC-006: Dem so lan SpringBoard chet trong vong 30 giay sau khi khoi dong.
 // 3 lan lien tiep -> tu bat che do an toan. iOS khong cho biet respring la do nguoi dung hay do crash,
 // nen respring tay 3 lan lien trong 30 giay cung bi tinh.
@@ -78,6 +89,12 @@ static void SCCheckPreviousSession(void)
     [p setInteger:n forKey:@"abnormalSessions"];
     [p setBool:NO forKey:@"sessionActive"];
     SCLog(@"Phien chia doi truoc ket thuc bat thuong (lan %ld lien tiep)", (long)n);
+    // NV-04: MOT phien loi la tu tat che do thu (truoc khi SCTrialSplitEnabled duoc doc lan dau)
+    if ([p objectForKey:kSCTrialSplit])
+    {
+        [p setBool:NO forKey:kSCTrialSplit];
+        SCLog(@"-> tu TAT che do thu chia doi (trialSplit = NO)");
+    }
     if (n >= 2 && !SCSafeMode())
     {
         SCLog(@"2 phien chia doi lien tiep ket thuc bat thuong -> bat che do an toan");
@@ -103,6 +120,12 @@ static NSString *SCBundleIDForScene(id scene)
 {
     @try
     {
+        // NV-04: iOS 16.7.10 co -[FBScene clientProcess] (da do); `client` chi la duong cu
+        if ([scene respondsToSelector:NSSelectorFromString(@"clientProcess")])
+        {
+            id cp = objcInvoke(scene, @"clientProcess");
+            return [cp respondsToSelector:@selector(bundleIdentifier)] ? objcInvoke(cp, @"bundleIdentifier") : nil;
+        }
         id client = objcInvoke(scene, @"client");
         if ([client respondsToSelector:NSSelectorFromString(@"process")])
             return objcInvoke(objcInvoke(client, @"process"), @"bundleIdentifier");
@@ -230,7 +253,8 @@ static void SCLogScreens(NSString *tag, id object)
     // SC-001: khong tra ve som (lam mat completion).
     // SC-008: chi CHUAN BI settings trong @try; ham goc duoc goi DUNG MOT LAN, ngoai @try.
     id fixed = nil;
-    NSString *bid = SCBundleIDForScene(self);
+    // NV-04: khong co app nao tren xe -> khong doc gi them tu scene
+    NSString *bid = SCHostedBundleIDs().count ? SCBundleIDForScene(self) : nil;
     if (bid && [SCHostedBundleIDs() containsObject:bid])
     {
         @try
@@ -433,8 +457,10 @@ static void SCInstallLockHook(void)
           SCHookEnabled(kSCHookKeepAlive), SCHookEnabled(kSCHookRotationGuard), SCHookEnabled(kSCHookPlaceholder), SCHookEnabled(kSCHookCallMinimize));
 
     // CallKit chi nap trong SpringBoard (SC-016), khong lien ket vao moi app
-    if (SCHookEnabled(kSCHookCallMinimize))
+    if (SCHookEnabled(kSCHookCallMinimize) || SCTrialSplitEnabled())
         dlopen("/System/Library/Frameworks/CallKit.framework/CallKit", RTLD_LAZY);
+
+    SCLog(@"Che do thu chia doi (trialSplit) = %d", SCTrialSplitEnabled());
 
     // SC-025: tu kiem tra API (chi ghi log + danh dau; viec chan chia doi nam o SCSplitWindow)
     SCRunSelfCheck();

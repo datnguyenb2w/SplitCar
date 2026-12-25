@@ -1,6 +1,7 @@
 #ifndef SC_SC038_CORE_ONLY
 #import "common.h"
 #import "SCRedact.h"
+#import "SCTrialLogic.h"
 #endif
 
 // ===== SC-038 NV-03A: loi C thuan (kiem thu: tests/sc038_core_test.c)
@@ -744,6 +745,16 @@ static const SCApiSpec kSpecs[] = {
 static void SCDumpSceneSelectors(void);
 static NSString *gHostProblem = nil, *gWindowProblem = nil;
 static BOOL gIconAPIOK = NO;
+
+#define SC_TRIAL_IDENTITY_SEL @"sceneIdentityForApplication:createPrimaryIfRequired:sceneSessionRole:"
+
+// NV-04: ham thay the co tren may, encoding dung NGUYEN VAN so da do (NV-03A).
+static BOOL SCTrialIdentityAPIOK(void)
+{
+    Class c = objc_getClass("SBMainDisplaySceneManager");
+    Method m = c ? class_getInstanceMethod(c, NSSelectorFromString(SC_TRIAL_IDENTITY_SEL)) : NULL;
+    return m && SCTrialEncodingOK(method_getTypeEncoding(m));
+}
 static BOOL gSelfCheckDone = NO;
 
 void SCRunSelfCheck(void)
@@ -762,6 +773,13 @@ void SCRunSelfCheck(void)
         if (match && strcmp(s.sel, "_applicationIconImageForBundleIdentifier:format:scale:") == 0) gIconAPIOK = YES;
         if (match) { ok++; continue; }
         NSString *line = [NSString stringWithFormat:@"%c[%s %s] thuc te %@, mong doi %s", s.isClass ? '+' : '-', s.cls, s.sel, actual, s.expect];
+        // NV-04: CHI khi che do thu bat, ham bi mat nay duoc thay bang ham da do. Tat -> khoa nhu cu.
+        if (strcmp(s.sel, "_sceneIdentityForApplication:createPrimaryIfRequired:") == 0 && SCTrialSplitEnabled() && SCTrialIdentityAPIOK())
+        {
+            ok++;
+            SCLog(@"TU KIEM: che do thu -> dung %@ thay cho %s", SC_TRIAL_IDENTITY_SEL, s.sel);
+            continue;
+        }
         SCLog(@"TU KIEM %@: %@", s.kind ? @"LOI" : @"canh bao", line);
         NSString *name = [NSString stringWithFormat:@"%s %s", s.cls, s.sel];
         [(s.kind == 2 ? winFails : s.kind == 1 ? hostFails : optFails) addObject:name];
@@ -1464,6 +1482,51 @@ void SCSceneIdentityDryRun(void)
     block = SCRedactString(block); // SC-038.3: loc TRUOC ca hai kenh
     NSLog(@"%@", block);
     SCFileLogWrite(block);
+}
+
+#pragma mark - NV-04: ham doc cho che do thu (moi getter deu kiem chu ky truoc khi goi)
+
+long long SCRunningPidOfApp(id app)
+{
+    @try
+    {
+        long long pid = 0;
+        return SC38PidOfApp(app, &pid, [SC38Ctx new]) == SC38_PID_OK ? pid : 0;
+    }
+    @catch (NSException *e) { return 0; }
+}
+
+id SCTrialSceneIdentity(id manager, id app, NSString *bundleID, NSString **why)
+{
+    if (!SCTrialSplitEnabled() || !SCTrialIdentityAPIOK() || !manager || !app)
+    {
+        if (why) *why = @"API danh tính scene không khớp";
+        return nil;
+    }
+    // Luon NO: khong yeu cau iOS tao scene moi. App da mo tren iPhone thi da co scene mac dinh.
+    id identity = ((id (*)(id, SEL, id, BOOL, id))objc_msgSend)(manager, NSSelectorFromString(SC_TRIAL_IDENTITY_SEL), app, NO, UIWindowSceneSessionRoleApplication);
+    Class idCls = NSClassFromString(@"FBSSceneIdentity");
+    if (!identity || !idCls || ![identity isKindOfClass:idCls])
+    {
+        if (why) *why = @"iOS không trả về danh tính scene";
+        return nil;
+    }
+    NSString *ident = SC38Str(SCGetObj(identity, @"identifier", [SC38Ctx new]));
+    if (!SCTrialIdentityOK(ident.UTF8String, bundleID.UTF8String))
+    {
+        SCLog(@"[slot] %@: danh tinh scene LECH: %@", bundleID, ident ?: @"khong doc duoc");
+        if (why) *why = @"danh tính scene không đúng app";
+        return nil;
+    }
+    SCLog(@"[slot] %@: danh tinh scene KHOP", bundleID);
+    return identity;
+}
+
+BOOL SCTrialHandleMatches(id handle, NSString *bundleID)
+{
+    SC38Ctx *c = [SC38Ctx new];
+    NSString *b = SC38Str(SCGetObj(SCGetObj(handle, @"application", c), @"bundleIdentifier", c));
+    return b && [b isEqualToString:bundleID];
 }
 
 #endif // SC_SC038_CORE_ONLY

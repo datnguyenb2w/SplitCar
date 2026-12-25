@@ -55,6 +55,7 @@ NSMutableSet *SCHostedBundleIDs(void);
 #define kSCHookCallMinimize  @"hookCallMinimize"   // tu thu nho khi co cuoc goi (mac dinh BAT) (SC-016)
 #define kSCFileLog           @"fileLog"            // SC-036: ghi log ra file (mac dinh BAT trong giai doan kiem thu)
 #define kSCDiagDryRun        @"diagDryRun"         // SC-038: do kho dinh danh scene khi cham bong bong bi khoa (mac dinh BAT, chi doc)
+#define kSCTrialSplit        @"trialSplit"         // NV-04: che do thu chia doi. MAC DINH TAT; chi Boolean YES moi bat; tu ve NO sau 1 phien loi
 #define kSCSafeMode          @"safeMode"           // tu bat khi crash lien tiep; SplitCar khong hook gi trong SpringBoard. Dat NO de bat lai
 
 BOOL SCHookEnabled(NSString *key);
@@ -62,8 +63,16 @@ BOOL SCHookEnabled(NSString *key);
 // SC-036: ghi log ra file (chi SpringBoard goi SCFileLogStart; o process khac SCFileLogWrite khong lam gi)
 void SCFileLogStart(void);
 void SCFileLogWrite(NSString *line);
+void SCFileLogFlush(int ms);        // NV-04: cho ghi xong, co gioi han thoi gian
 BOOL SCFileLogWriteDiag(NSString *line); // NV-02: hang doi + ngan sach byte rieng cho [diag]
 BOOL SCSafeMode(void);
+BOOL SCTrialSplitEnabled(void); // NV-04: doc mot lan moi lan SpringBoard khoi dong
+// NV-04: chi doc. PID cua app dang chay (0 = khong chay HOAC khong doc duoc)
+long long SCRunningPidOfApp(id app);
+// NV-04: danh tinh scene mac dinh cua app (createPrimaryIfRequired:NO). Moi sai lech -> nil + ly do.
+id SCTrialSceneIdentity(id manager, id app, NSString *bundleID, NSString **why);
+// NV-04: handle co dung la cua app nay khong (doc handle.application.bundleIdentifier)
+BOOL SCTrialHandleMatches(id handle, NSString *bundleID);
 
 // SC-026: danh dau phien chia doi (de phat hien phien ket thuc bat thuong)
 void SCSessionBegan(void);

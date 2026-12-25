@@ -246,3 +246,25 @@ Bản này **không mở khoá chia đôi**, không đổi đường host, khôn
 - Chung trần 3.000 lượt đọc cho cả ảnh trước và các ảnh sau; vượt thì MƠ HỒ.
 - Tối đa 200 phần tử mỗi ảnh, 4 lần gọi ứng viên, 8 lý do, 100 dòng metadata (có tối đa 10 dòng về hiển thị).
 - Nguồn 2 của app phía trước và ý nghĩa của các getter hiển thị **chưa được chứng minh trên thiết bị**.
+
+## 0.3.0-1 • NV-04 bản 1 • Thử chia đôi thật với MỘT app
+Đây là bản đầu tiên thật sự đưa app lên màn hình xe. **Chỉ thử khi xe đỗ.** Có thể crash SpringBoard hoặc chỉ ra màn hình đen.
+
+**Bật chế độ thử** (mặc định tắt; tắt thì bong bóng vẫn đỏ như cũ):
+1. Mở `/var/jb/var/mobile/Library/Preferences/vn.splitcar.plist` bằng Filza, thêm khoá `trialSplit`, kiểu **Boolean**, giá trị **YES**.
+2. Vào Dopamine bấm **Reboot Userspace**.
+
+**Trên xe:**
+1. Trên iPhone, mở app muốn thử (ví dụ SoundCloud), rồi **về màn hình chính**. Không vuốt tắt app.
+2. Cắm cáp, chờ bong bóng **xanh**. Nếu bong bóng đỏ thì dừng, gửi log.
+3. Chạm bong bóng, chọn app đó cho **ô trái**. Chờ tối đa 20 giây.
+4. App hiện lên thì chạm thử vài nút, chụp ảnh màn hình xe.
+5. Bấm nút **ngôi nhà** màu xanh để về CarPlay. Kiểm CarPlay dùng bình thường.
+6. **Bấm nút ngôi nhà trước khi rút cáp**, rồi gửi Claude log mới nhất, ảnh, và file `SpringBoard-*.ips` nếu có.
+
+**Tweak tự bảo vệ:**
+- Tự thu nhỏ sau 10 phút, vì rút cáp không có tín hiệu báo cho tweak.
+- Có cuộc gọi thì tự thu nhỏ.
+- Crash hoặc respring khi đang mở chia đôi: `trialSplit` tự về NO. Muốn thử lại phải bật lại như trên.
+
+**Cứu máy:** nếu respring liên tục, tắt nguồn rồi mở lại (Dopamine không tự bật nên tweak không nạp), sau đó gỡ SplitCar trong Sileo trước khi dùng tiếp.
